@@ -7,7 +7,7 @@
 	Template AutoIt script.
 
 
-Derniere modification : 24/11/2022
+Derniere modification : 12/02/2024
 
 #ce ----------------------------------------------------------------------------
 
@@ -21,17 +21,22 @@ Derniere modification : 24/11/2022
 #include <WinAPIGdi.au3>
 #include <File.au3>
 #include <String.au3>
+#include <WinAPIShPath.au3>
 
 #include "log.au3"
 #include "envoi_mel.au3"
 
-Const $sASDOExec = "D:\ASDO\ASDO.exe"
+Const $sASDOExec = "ASDO.exe"
+Const $sASDOPath = "D:\ASDO\" & $sASDOExec
 Const $sASDOversion = "1.15.0.0"
 Const $sNomFenetreParsivel = "[TITLE:ASDO;CLASS:TASDOForm.UnicodeClass]"
 Const $sAdressesMel = "boitel@lmd.ipsl.fr;lapouge@lmd.ipsl.fr;leonardo.paraiso@lmd.ipsl.fr"
 ;~ Const $sAdressesMel = "boitel@lmd.ipsl.fr"
 ;~ Const $sPrefixeFichier = "parsivel_Lpn"
 Const $sPathFichier = "D:\data\parsivel"
+Const $sPathFichierTR = $sPathFichier&"\tr"
+Const $sLastDateFile = @ScriptDir & "\last_date.txt"
+
 $sBaseASDO = "0SIRTA_LPN"
 ;~ $sBaseASDO = "00000SIRTA"
 
@@ -174,6 +179,7 @@ Func FinDuScript ($hWnd)
    ControlCommand($hWnd, "", $hCtrlModeLine, "SelectString", "Online")
    _DebugOut ("Fin du script")
 EndFunc
+
 ;~ ################################################################################
 ;~ Debut du script
 ;~ ################################################################################
@@ -198,28 +204,38 @@ If _Singleton (@ScriptName, 1) = 0 Then
    Exit (1)
 EndIf
 
+;-------------------------------------------------------------------------------
 ;~ Lecture des arguments optionnels de la ligne de commande (1 : date a recuperer, 2 : base a interroger)
-Local $sDateHier = ""
-Local $sDateAujourdhui = ""
+;~ on e récupère jamais plus d'une journée à la fois. La date de fin est toujours minuit après la date de début
+;~ Fixe les dates de debut et de fin
+Local $sDateDebut
+Local $sDateFin
 If $CmdLine[0] > 0 Then
    If $CmdLine[0] >= 2 Then
 	  $sBaseASDO = $CmdLine[2]
    EndIf
    If $CmdLine[0] >= 1 Then
-	  $sDateHier = _DateAdd('D', 0, $CmdLine[1])
+	  $sDateDebut = _DateAdd('D', 0, $CmdLine[1])
 	  If @error Then
 		 _DebugOut ("La date " & $CmdLine[1] & " a un format incorrect")
 		 Exit (1)
 	  EndIf
-	  $sDateAujourdhui = _DateAdd('D', 1, $sDateHier)
    EndIf
+ElseIf FileExists($sLastDateFile) Then
+	$sDateDebut = FileReadLine($sLastDateFile)
+	If Not _DateIsValid ($sDateDebut) Then
+		_DebugOut("La date du fichier '" &$sLastDateFile& "' (" & $sDateDebut & ") n'est pas valide")
+		Exit(1)
+	EndIf
 EndIf
+If Not $sDateDebut Then $sDateDebut = _NowCalcDate()
+$sDateFin = _DateAdd('D', 1, $sDateDebut)
 
-If Not FileExists ($sASDOExec) Then
-   _DebugOut ("L'executable '" & $sASDOExec & "' n'existe pas")
+If Not FileExists ($sASDOPath) Then
+   _DebugOut ("L'executable '" & $sASDOPath & "' n'existe pas")
    Exit (1)
 EndIf
-$sVersion = FileGetVersion ($sASDOExec)
+$sVersion = FileGetVersion ($sASDOPath)
 If $sVersion <> $sASDOversion Then
    _DebugOut ("Ce script est prevu pour la version d'ASDO " & $sASDOversion)
    Exit (1)
@@ -228,39 +244,68 @@ EndIf
 ;~ Le programme est-il deja lance ?
 $hWnd = WinGetHandle ($sNomFenetreParsivel)
 If Not WinExists ($hWnd) Then
-   _DebugOut ("Lancement du programme")
-   $iPid = Run ($sASDOExec)
-   If $iPid = 0 Then
-	  $sMsg = "Impossible de lancer le programme " & $sASDOExec
-	  _DebugOut ($sMsg)
-	  EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-	  Exit (1)
-   EndIf
-   $hWnd = WinWait ($sNomFenetreParsivel)
-   InitASDO ($hWnd)
-   Exit (0)
-Else
-   $hWnd = WinGetHandle ($sNomFenetreParsivel)
-   If ControlCommand ($hWnd, "", "Start", "IsEnabled", "") Then
-	  $sMsg = "L'application ASDO est lancee mais pas l'acquisition."
-	  _DebugOut ($sMsg)
-	  EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-	  Exit (1)
-   EndIf
+	_DebugOut ("Lancement du script")
+	$iPid = Run ($sASDOPath)
+	If $iPid = 0 Then
+		$sMsg = "Impossible de lancer le script " & $sASDOPath
+		_DebugOut ($sMsg)
+		EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+		Exit (1)
+	EndIf
+	$hWnd = WinWait ($sNomFenetreParsivel)
+	InitASDO ($hWnd)
 EndIf
-; la fenêtre du programme doit être visible pour que tout fonctionne correctement
-WinSetState($hWnd, "", @SW_SHOW)
 
-_DebugOut ("Lancement de la recuperation des donnees")
+$hWnd = WinGetHandle ($sNomFenetreParsivel)
+If ControlCommand ($hWnd, "", "Start", "IsEnabled", "") Then
+	$sMsg = "L'application ASDO est lancee mais pas l'acquisition."
+	_DebugOut ($sMsg)
+	EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+	Exit (1)
+EndIf
+
+; la fenêtre du programme doit être visible pour que tout fonctionne correctement
+; L'application peut ne plus être rendu visible par autoit,
+; dans ce cas la redémarrer
+WinSetState($hWnd, "", @SW_SHOW)
+WinActivate($hWnd)
+if Not WinWaitActive ($hWnd, "", 2) Then
+	_DebugOut ("Echec de l'activation de la fenêtre ASDO. Arret du programme ASDO et relance du script " & @ScriptFullPath)
+	ProcessClose ($sASDOExec)
+	If Not ProcessWaitClose ($sASDOExec, 5) Then
+		_DebugOut ("Impossible d'arrêter le processus " & $sASDOExec)
+		Exit(1)
+	EndIf
+	If _WinAPI_PathIsExe (@ScriptFullPath) Then
+		Run(@ScriptFullPath)
+	Else ; pour debogage
+		Run(@AutoItExe & " /AutoIt3ExecuteScript " & @ScriptFullPath)
+	EndIf
+	Exit(0)
+EndIf
+
 If Not FileExists ($sPathFichier) Then
    $sMsg = "Impossible de trouver le dossier de sauvegarde : " & $sPathFichier
    _DebugOut ($sMsg)
    If Not DirCreate ($sPathFichier) Then
 	  $sMsg = "Impossible de creer le dossier : " & $sPathFichier
+	  _DebugOut ($sMsg)
 	  EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
 	  Exit (1)
    EndIf
 EndIf
+If Not FileExists ($sPathFichierTR) Then
+   $sMsg = "Impossible de trouver le dossier de sauvegarde : " & $sPathFichierTR
+   _DebugOut ($sMsg)
+   If Not DirCreate ($sPathFichierTR) Then
+	  $sMsg = "Impossible de creer le dossier : " & $sPathFichierTR
+	  _DebugOut ($sMsg)
+	  EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+	  Exit (1)
+   EndIf
+EndIf
+
+_DebugOut ("Lancement de la recuperation des donnees")
 
 If Not IdentifierControles ($hWnd) Then
    Exit (1)
@@ -286,13 +331,11 @@ ControlCommand($hWnd, "", $hCtrlTimeRange, "SelectString", "Arbitrary")
 ;~ laisser les heures de recuperation a 00:00
 ;~ Le programme est cense etre lance a minuit
 
-If Not $sDateHier Then $sDateHier = _DateAdd('D', -1, @YEAR & "/" & @MON & "/" & @MDAY)
-$aSplitDate = StringSplit ($sDateHier, "/", $STR_NOCOUNT)
+$aSplitDate = StringSplit ($sDateDebut, "/", $STR_NOCOUNT)
 $sDateStart = $aSplitDate[2] & "/" & $aSplitDate[1] & "/" & $aSplitDate[0]
 $sTimeStart = "00:00:00"
 
-If Not $sDateAujourdhui Then $sDateAujourdhui = _DateAdd('D', 0, @YEAR & "/" & @MON & "/" & @MDAY)
-$aSplitDate = StringSplit ($sDateAujourdhui, "/", $STR_NOCOUNT)
+$aSplitDate = StringSplit ($sDateFin, "/", $STR_NOCOUNT)
 $sDateEnd = $aSplitDate[2] & "/" & $aSplitDate[1] & "/" & $aSplitDate[0]
 $sTimeEnd = "00:00:00"
 
@@ -351,17 +394,28 @@ EndIf
 ControlSend ($hWnd, "", "", "!dx")
 $hSaveWin = WinWait ("Enregistrer sous", "")
 
-;~ $sFichierParsivel = $sPathFichier & "\" & $sPrefixeFichier & "_" & StringRegExpReplace ($sDateAujourdhui & "_000000", "/", "") & ".txt"
+;~ $sFichierParsivel = $sPathFichier & "\" & $sPrefixeFichier & "_" & StringRegExpReplace ($sDateFin & "_000000", "/", "") & ".txt"
 If $sBaseASDO = "0SIRTA_LPN" Then
    $sPrefixeFichier = "parsivel_Lpn"
 EndIf
 If $sBaseASDO = "00000SIRTA" Then
    $sPrefixeFichier = "parsivel"
 EndIf
-$sFichierParsivel = $sPathFichier & "\" & $sPrefixeFichier & "_" & StringRegExpReplace (StringReplace  ($sDateHier, "/", "") & "_000000", "/", "") & ".txt"
 
-_DebugOut ("Enregistrement des donnees dans le fichier " & $sFichierParsivel)
 ;~ Sauvegarde des donnees
+Local $sChemin=$sPathFichier
+If $sDateDebut = _NowCalcDate() Then
+	_DebugOut("Fichier temps réel")
+	$sPrefixTR="."
+	$sChemin=$sPathFichierTR
+Else
+	_DebugOut("Fichier journalier")
+EndIf
+;~ $sFichierParsivel = $sPathFichier & "\" & $sPrefixTR&$sPrefixeFichier & "_" & StringRegExpReplace (StringReplace  ($sDateDebut, "/", "") & "_000000", "/", "") & ".txt"
+$sFichierParsivel = $sChemin & "\" & $sPrefixeFichier & "_" & StringRegExpReplace (StringReplace  ($sDateDebut, "/", "") & "_000000", "/", "") & ".txt"
+If FileExists($sFichierParsivel) Then FileDelete($sFichierParsivel)
+_DebugOut ("Enregistrement des donnees dans le fichier " & $sFichierParsivel)
+
 If Not ControlSetText ($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]", $sFichierParsivel) Then
    _DebugOut ("Le champ de saisie du nom de fichier n'a pas ete trouve")
    Exit(0)
@@ -375,15 +429,15 @@ _DebugOut ("Fin de l'enregistrement")
 
 Sleep (1000) ; attendre que le fichier soit completement enregistre avant de compter ses lignes
 If _FileCountLines ($sFichierParsivel) = 3 Then
-   $aLigne2 = _StringExplode(FileReadLine ($sFichierParsivel, 2), ";")
-   If $aLigne2[0] <> $sDateHier Then
-	  _DebugOut ("La base '" & $sBaseASDO & "' ne contient pas de donnees pour la date demandee")
-	  FileDelete ($sFichierParsivel)
-   EndIf
+	$aLigne2 = _StringExplode(FileReadLine ($sFichierParsivel, 2), ";")
+	If $aLigne2[0] <> $sDateDebut Then
+		_DebugOut ("La base '" & $sBaseASDO & "' ne contient pas de donnees pour la date demandee")
+		FileDelete ($sFichierParsivel)
+	EndIf
 EndIf
 
+If FileExists($sLastDateFile) Then FileDelete($sLastDateFile)
+FileWriteLine($sLastDateFile, $sDateDebut)
+
 FinDuScript ($hWnd)
-;~ _DebugOut ("Passage en mode online")
-;~ ControlCommand($hWnd, "", $hCtrlModeLine, "SelectString", "Online")
-;~ _DebugOut ("Fin du script")
 Exit (0)
