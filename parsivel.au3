@@ -7,7 +7,7 @@
 	Template AutoIt script.
 
 
-Derniere modification : 12/02/2024
+Derniere modification : 19/02/2024
 
 #ce ----------------------------------------------------------------------------
 
@@ -244,10 +244,10 @@ EndIf
 ;~ Le programme est-il deja lance ?
 $hWnd = WinGetHandle ($sNomFenetreParsivel)
 If Not WinExists ($hWnd) Then
-	_DebugOut ("Lancement du script")
+	_DebugOut ("Lancement du programme d'acquisition " & $sASDOExec)
 	$iPid = Run ($sASDOPath)
 	If $iPid = 0 Then
-		$sMsg = "Impossible de lancer le script " & $sASDOPath
+		$sMsg = "Impossible de lancer " & $sASDOPath
 		_DebugOut ($sMsg)
 		EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
 		Exit (1)
@@ -267,9 +267,9 @@ EndIf
 ; la fenêtre du programme doit être visible pour que tout fonctionne correctement
 ; L'application peut ne plus être rendu visible par autoit,
 ; dans ce cas la redémarrer
-WinSetState($hWnd, "", @SW_SHOW)
-WinActivate($hWnd)
-if Not WinWaitActive ($hWnd, "", 2) Then
+WinSetState($hWnd, "", @SW_MINIMIZE)
+WinSetState($hWnd, "", @SW_RESTORE)
+If Not BitAND(WinGetState($hWnd), $WIN_STATE_VISIBLE ) Then
 	_DebugOut ("Echec de l'activation de la fenêtre ASDO. Arret du programme ASDO et relance du script " & @ScriptFullPath)
 	ProcessClose ($sASDOExec)
 	If Not ProcessWaitClose ($sASDOExec, 5) Then
