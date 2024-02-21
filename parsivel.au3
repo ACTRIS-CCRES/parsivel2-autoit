@@ -228,7 +228,8 @@ ElseIf FileExists($sLastDateFile) Then
 		Exit(1)
 	EndIf
 EndIf
-If Not $sDateDebut Then $sDateDebut = _NowCalcDate()
+Local $sAujourdhui = _NowCalcDate()
+If Not $sDateDebut Then $sDateDebut = $sAujourdhui
 $sDateFin = _DateAdd('D', 1, $sDateDebut)
 
 If Not FileExists ($sASDOPath) Then
@@ -404,14 +405,12 @@ EndIf
 
 ;~ Sauvegarde des donnees
 Local $sChemin=$sPathFichier
-If $sDateDebut = _NowCalcDate() Then
+If $sDateDebut = $sAujourdhui Then
 	_DebugOut("Fichier temps réel")
-	$sPrefixTR="."
 	$sChemin=$sPathFichierTR
 Else
 	_DebugOut("Fichier journalier")
 EndIf
-;~ $sFichierParsivel = $sPathFichier & "\" & $sPrefixTR&$sPrefixeFichier & "_" & StringRegExpReplace (StringReplace  ($sDateDebut, "/", "") & "_000000", "/", "") & ".txt"
 $sFichierParsivel = $sChemin & "\" & $sPrefixeFichier & "_" & StringRegExpReplace (StringReplace  ($sDateDebut, "/", "") & "_000000", "/", "") & ".txt"
 If FileExists($sFichierParsivel) Then FileDelete($sFichierParsivel)
 _DebugOut ("Enregistrement des donnees dans le fichier " & $sFichierParsivel)
@@ -436,8 +435,13 @@ If _FileCountLines ($sFichierParsivel) = 3 Then
 	EndIf
 EndIf
 
-If FileExists($sLastDateFile) Then FileDelete($sLastDateFile)
-FileWriteLine($sLastDateFile, $sDateDebut)
+;~ Si le script est appelé avec un argument (date), cela signifie une récupération manuelle, ponctuelle.
+;~ On ne met pas à jour le fichier $sLastDateFile
+;~ Si la date de fin est le lendemain du jour courant, on ne met pas à jour le fichier $sLastDateFile
+If ($CmdLine[0] = 0) And ($sDateFin <= $sAujourdhui) Then
+	If FileExists($sLastDateFile) Then FileDelete($sLastDateFile)
+	FileWriteLine($sLastDateFile, $sDateFin)
+EndIf
 
 FinDuScript ($hWnd)
 Exit (0)
