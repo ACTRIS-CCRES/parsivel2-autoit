@@ -19,10 +19,10 @@ Derniere modification : 25/11/2022
 #include <Date.au3>
 
 
-Const $sParsivelScript = @ScriptDir & "\parsivel.au3"
+Const $sParsivelScript = @ScriptDir & "\parsivel.exe"
 
-$sDATE_DEBUT = "2024/02/01"
-$sDATE_FIN = "2024/02/01"
+$sDATE_DEBUT = "2024/02/21"
+$sDATE_FIN = "2024/02/21"
 ;~ Const $sBASE = "00000SIRTA"
 Const $sBASE = "0SIRTA_LPN"
 
@@ -52,7 +52,7 @@ $sDate = $sDATE_DEBUT
 While $sDate <= $sDATE_FIN
    ConsoleWrite ("Recuperation des donnees du " & $sDate & @CRLF)
    If _WinAPI_PathIsExe ($sParsivelScript) Then
-	  RunWait($sParsivelScript & " " & $sDate)
+	  RunWait($sParsivelScript & " " & $sDate & " " & $sBASE)
    Else
 ;~ 	  pour debogage
 	  RunWait(@AutoItExe & " /AutoIt3ExecuteScript " & $sParsivelScript & " " & $sDate & " " & $sBASE)
