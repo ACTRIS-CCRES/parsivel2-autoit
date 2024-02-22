@@ -7,7 +7,7 @@
 	Template AutoIt script.
 
 
-Derniere modification : 19/02/2024
+Derniere modification : 22/02/2024
 
 #ce ----------------------------------------------------------------------------
 
@@ -210,6 +210,7 @@ EndIf
 ;~ Fixe les dates de debut et de fin
 Local $sDateDebut
 Local $sDateFin
+Local $sAujourdhui = _NowCalcDate()
 If $CmdLine[0] > 0 Then
    If $CmdLine[0] >= 2 Then
 	  $sBaseASDO = $CmdLine[2]
@@ -223,12 +224,12 @@ If $CmdLine[0] > 0 Then
    EndIf
 ElseIf FileExists($sLastDateFile) Then
 	$sDateDebut = FileReadLine($sLastDateFile)
-	If Not _DateIsValid ($sDateDebut) Then
-		_DebugOut("La date du fichier '" &$sLastDateFile& "' (" & $sDateDebut & ") n'est pas valide")
-		Exit(1)
+	If Not _DateIsValid($sDateDebut) Or _DateDiff('D', $sDateDebut, $sAujourdhui) < 0 Then
+		_DebugOut("La date mémorisée est erronée ("&$sDateDebut&"). Date ramenée à la date d'aujourd'hui")
+		$sDateDebut = $sAujourdhui
 	EndIf
 EndIf
-Local $sAujourdhui = _NowCalcDate()
+
 If Not $sDateDebut Then $sDateDebut = $sAujourdhui
 $sDateFin = _DateAdd('D', 1, $sDateDebut)
 
@@ -406,7 +407,7 @@ EndIf
 ;~ Sauvegarde des donnees
 Local $sChemin=$sPathFichier
 If $sDateDebut = $sAujourdhui Then
-	_DebugOut("Fichier temps réel")
+	_DebugOut("Temps réel")
 	$sChemin=$sPathFichierTR
 Else
 	_DebugOut("Fichier journalier")
@@ -438,9 +439,16 @@ EndIf
 ;~ Si le script est appelé avec un argument (date), cela signifie une récupération manuelle, ponctuelle.
 ;~ On ne met pas à jour le fichier $sLastDateFile
 ;~ Si la date de fin est le lendemain du jour courant, on ne met pas à jour le fichier $sLastDateFile
-If ($CmdLine[0] = 0) And ($sDateFin <= $sAujourdhui) Then
+If ($CmdLine[0] = 0) Then
 	If FileExists($sLastDateFile) Then FileDelete($sLastDateFile)
-	FileWriteLine($sLastDateFile, $sDateFin)
+	If (_DateDiff ('D', $sDateFin, $sAujourdhui) > 0) Then
+		_DebugOut("Mémorisation de la prochaine date à lire : " & $sDateFin)
+		FileWriteLine($sLastDateFile, $sDateFin)
+	Else
+		_DebugOut("Mémorisation de la prochaine date à lire : " & $sDateDebut)
+		FileWriteLine($sLastDateFile, $sDateDebut)
+	EndIf
+
 EndIf
 
 FinDuScript ($hWnd)
