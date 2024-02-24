@@ -439,13 +439,13 @@ EndIf
 ;~ Si le script est appelé avec un argument (date), cela signifie une récupération manuelle, ponctuelle.
 ;~ On ne met pas à jour le fichier $sLastDateFile
 If $CmdLine[0] = 0 Then
-	If FileExists($sLastDateFile) Then FileDelete($sLastDateFile)
 	; la date de debut est antérieure à aujourd'hui. On avance d'un jour
 	If _DateDiff ('D', $sDateDebut, $sAujourdhui) > 0 Then
 		$sDateDebut = _DateAdd('D', 1, $sDateDebut)
-		_DebugOut("Mémorisation de la prochaine date à lire : " & $sDateDebut)
-		FileWriteLine($sLastDateFile, $sDateDebut)
 	EndIf
+	_DebugOut("Mémorisation de la prochaine date à lire : " & $sDateDebut)
+	If FileExists($sLastDateFile) Then FileDelete($sLastDateFile)
+	FileWriteLine($sLastDateFile, $sDateDebut)
 EndIf
 
 FinDuScript ($hWnd)
