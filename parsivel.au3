@@ -394,7 +394,12 @@ EndIf
 
 ;~ menu Database/Export Visible Range
 ControlSend ($hWnd, "", "", "!dx")
-$hSaveWin = WinWait ("Enregistrer sous", "")
+$hSaveWin = WinWait ("Enregistrer sous", "", 10)
+if Not $hSaveWin Then
+	_DebugOut("La fenêtre d'enregistrement n'est pas apparue")
+	FinDuScript ($hWnd)
+	Exit(1)
+EndIf
 
 ;~ $sFichierParsivel = $sPathFichier & "\" & $sPrefixeFichier & "_" & StringRegExpReplace ($sDateFin & "_000000", "/", "") & ".txt"
 If $sBaseASDO = "0SIRTA_LPN" Then
@@ -405,12 +410,12 @@ If $sBaseASDO = "00000SIRTA" Then
 EndIf
 
 ;~ Sauvegarde des donnees
-Local $sChemin=$sPathFichier
 If $sDateDebut = $sAujourdhui Then
 	_DebugOut("Temps réel")
-	$sChemin=$sPathFichierTR
+	Local $sChemin=$sPathFichierTR
 Else
 	_DebugOut("Fichier journalier")
+	Local $sChemin=$sPathFichier
 EndIf
 $sFichierParsivel = $sChemin & "\" & $sPrefixeFichier & "_" & StringRegExpReplace (StringReplace  ($sDateDebut, "/", "") & "_000000", "/", "") & ".txt"
 If FileExists($sFichierParsivel) Then FileDelete($sFichierParsivel)
@@ -418,6 +423,7 @@ _DebugOut ("Enregistrement des donnees dans le fichier " & $sFichierParsivel)
 
 If Not ControlSetText ($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]", $sFichierParsivel) Then
    _DebugOut ("Le champ de saisie du nom de fichier n'a pas ete trouve")
+   FinDuScript ($hWnd)
    Exit(0)
 EndIf
 ControlClick ($hSaveWin, "", "&Enregistrer")
