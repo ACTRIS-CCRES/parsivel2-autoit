@@ -421,13 +421,15 @@ $sFichierParsivel = $sChemin & "\" & $sPrefixeFichier & "_" & StringRegExpReplac
 If FileExists($sFichierParsivel) Then FileDelete($sFichierParsivel)
 _DebugOut ("Enregistrement des donnees dans le fichier " & $sFichierParsivel)
 
-If Not ControlSetText ($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]", $sFichierParsivel) Then
+If Not ControlSetText($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]", $sFichierParsivel) Then
    _DebugOut ("Le champ de saisie du nom de fichier n'a pas ete trouve")
    FinDuScript ($hWnd)
    Exit(0)
 EndIf
+_DebugOut("Vérification du chemin de sauvegarde : " & ControlGetText($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]"))
 ControlClick ($hSaveWin, "", "&Enregistrer")
 
+; attente de la fin de l'enregistrement
 WinWaitEnable ($hWnd)
 WinWaitClose ($hSaveWin)
 
