@@ -88,7 +88,8 @@ Func WinWaitEnable (Const $hWnd, $iTimeout=0)
 	  If $iSommeSleep > $iTimeout Then
 		 Return False
 	  EndIf
-   Until ControlGetText ($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]") ; choix arbitraire du controle a interroger
+	; choix arbitraire du controle de la fenêtre $hWnd à interroger
+   Until ControlGetText ($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]")
    Return True
 EndFunc
 
@@ -426,15 +427,25 @@ If Not ControlSetText($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]", $sFichierParsiv
    FinDuScript ($hWnd)
    Exit(0)
 EndIf
-_DebugOut("Vérification du chemin de sauvegarde : " & ControlGetText($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]"))
-ControlClick ($hSaveWin, "", "&Enregistrer")
+Local $sChemin = ControlGetText($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]")
+If Not ($sChemin == $sFichierParsivel) Then
+	_DebugOut("Le chemin de sauvegarde '" & $sChemin & "' n'est pas valide")
+	WinClose ($hSaveWin)
+Else
+	_DebugOut("Chemin de sauvegarde : " & $sChemin)
+	ControlClick ($hSaveWin, "", "&Enregistrer")
+	; attente de la fin de l'enregistrement
+	If Not WinWaitEnable ($hWnd, 3) Then
+		_DebugOut("Echec de l'enregistrement")
+		WinClose ($hSaveWin)
+	EndIf
+EndIf
 
-; attente de la fin de l'enregistrement
-WinWaitEnable ($hWnd)
 WinWaitClose ($hSaveWin)
 
 _DebugOut ("Fin de l'enregistrement")
 
+; précaution
 Sleep (1000) ; attendre que le fichier soit completement enregistre avant de compter ses lignes
 If _FileCountLines ($sFichierParsivel) = 3 Then
 	$aLigne2 = _StringExplode(FileReadLine ($sFichierParsivel, 2), ";")
