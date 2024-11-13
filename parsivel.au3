@@ -76,9 +76,9 @@ EndFunc
 
 ;~ La fenetre principale de l'application ne repond plus quand l'application charge des
 ;~ donnees dans l'interface ou fait une sauvegarde dans un fichier. Cette fonction
-;~ attend que l'application reponde a nouveau.
+;~ attend qu'un contrôle de l'interface de l'application soir à nouveau accessible.
 ;~ Faux est retourne si la fenetre n'a pas repondu au dela de $iTimeout secondes sinon vrai
-Func WinWaitEnable (Const $hWnd, $iTimeout=0)
+Func ControlWaitEnable (Const $hWnd, Const $sText, Const $idControl, $iTimeout=0)
    $iSommeSleep = 0
    Const $iDelai = 250 ; millisecondes
    $iTimeout = 1000*$iTimeout ; transformation des secondes en millisecondes
@@ -89,7 +89,7 @@ Func WinWaitEnable (Const $hWnd, $iTimeout=0)
 		 Return False
 	  EndIf
 	; choix arbitraire du controle de la fenêtre $hWnd à interroger
-   Until ControlGetText ($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]")
+   Until ControlGetText ($hWnd, $sText, $idControl)
    Return True
 EndFunc
 
@@ -373,7 +373,8 @@ SetDate ($hWnd, $hCtrlDateFin, $sDateEnd)
 SetTime ($hWnd, $hCtrlHeureFin, $sTimeEnd)
 
 ControlClick ($hWnd, "", "OK")
-If Not WinWaitEnable ($hWnd, 10) Then
+;~ If Not WinWaitEnable ($hWnd, 10) Then
+If Not ControlWaitEnable ($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]", 10) Then
    $sMsg = "L'acces à la base du logiciel ASDO ne semble pas pouvoir se faire normalement"
    _DebugOut ($sMsg)
    EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
@@ -435,7 +436,8 @@ Else
 	_DebugOut("Chemin de sauvegarde : " & $sChemin)
 	ControlClick ($hSaveWin, "", "&Enregistrer")
 	; attente de la fin de l'enregistrement
-	If Not WinWaitEnable ($hWnd, 3) Then
+;~ 	If Not WinWaitEnable ($hWnd, 3) Then
+	If Not ControlWaitEnable ($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]", 3) Then
 		_DebugOut("Echec de l'enregistrement")
 		WinClose ($hSaveWin)
 	EndIf
