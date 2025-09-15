@@ -120,7 +120,7 @@ Const $sASDOExec = "ASDO.exe"
 Const $sASDOPath = "D:\ASDO\" & $sASDOExec
 Const $sASDOversion = "1.15.0.0"
 Const $sNomFenetreParsivel = "[TITLE:ASDO;CLASS:TASDOForm.UnicodeClass]"
-Const $sAdressesMel = "boitel@lmd.ipsl.fr"
+Const $sAdressesMel = "boitel@lmd.ipsl.fr;lapouge@lmd.ipsl.fr"
 Global $mPrefixeFichier[]
 $mPrefixeFichier["0SIRTA_LPN"]="parsivel_Lpn"
 $mPrefixeFichier["00000SIRTA"]="parsivel"
