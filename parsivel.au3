@@ -3,9 +3,93 @@
  AutoIt Version: 3.3.14.5
  Author:         C. Boitel
 
- Script Function:
-	Template AutoIt script.
 
+ Préambule :
+    * Le langage Autoit permet de piloter des interfaces
+    logicielles construites avec les contrôles standards de Microsoft. Le
+    logiciel ASDO utilise une bibliothèque d'interface qui n'est pas celle
+    de Microsoft. L'interface répond tout de même aux commandes d'Autoit avec
+    cependant un comportement parfois inattendu. Dans ce cas le script peut
+    rester bloqué. Il faut alors l'arrêter (clic droit sur l'icône autoit dans
+    la barre des tâches puis menu Exit).
+
+    * Anti-virus. Le langage Autoit a été utilisé pour écrire des logiciels
+    malveillants. Les exécutables produits par le pseudo compilateur d'Autoit
+    peuvent être détectés par certains anti-virus, dont celui de Microsoft, comme
+    des virus et donc éliminés.
+    Solutions :
+    - désactiver l'anti-virus (non recommandé)
+    - créer une exception en excluant le dossier
+    C:\Users\login\AppData\Local\AutoIt v3\Aut2exe ET l'executable (ex : parsivel.exe)
+    - ne pas compiler le script mais le lancer avec l'interpréteur Autoit.
+    Ex : "C:\Program Files (x86)\AutoIt3\AutoIt3.exe" "C:\chemin\vers\mon_script.au3"
+
+    * Si le script n'est pas utilisé sous sa forme compilée, il faut installer
+    Autoit sur le pc où il doit être exécuté
+
+ Fonction du script :
+	Ce script récupère automatiquement des données du parsivel à l'aide du
+    logiciel ASDO.
+    Il a été écrit pour piloter une vieille version d'ASDO qui ne proposait pas
+    l'export automatique des données. Les versions récentes permettent cet
+    export (peut-être dans un format différent).
+    Le script crée des fichiers journaliers et temps réel.
+
+  Fichiers :
+    parsivel.au3 -> code principal
+    log.au3 -> gestion des log (_DebugOut())
+    envoi_mel.au3 -> envoi de mél (alerte)
+
+  Usage :
+    parsivel.(exe|au3) [date_jour [nom_base]] où
+    - date_jour correspond à la date des données à récupérer (YYYY/MM/DD). En
+    l'absence de date_jour, c'est la date se trouvant dans le fichier last_date.txt
+    qui est utilisée ou à défaut la date du jour courant
+    - nom_base est le nom de la base ASDO à interroger. Implique la présence de date_jour.
+    En l'absence de nom_base, c'est la base indiquée dans la variable
+    $sBaseASDO qui est utilisée.
+
+    Fichier last_date.txt. Utilisé uniquement quand le script est appelé sans argument.
+    Contient la dernière date lue et est mis à jour après chaque récupération de
+    données (date dernière données) sauf si la date lue est le jour courant.
+
+
+  Variables globales du script parsivel.au3 :
+    $sASDOPath = chemin jusqu'à l'exécutable ASDO.exe
+    $sASDOversion = version du programme ASDO (propriétés asdo.exe, onglet "Détails"). Ex : 1.15.0.0
+    $sNomFenetreParsivel = identifiant de la fenêtre principale composée du titre de la fenêtre
+        et de sa class. Obtenus à partir de l'outil "Autoit Window Info".
+    $sAdressesMel = adresses méls séparées par des ";", destinataires des messages d'alerte
+    $mPrefixeFichier = tableau associatif contenant les prefixes des fichiers de sortie pour chaque
+        base ASDO.
+    $sPathFichier = dossier de sauvegarde des fichiers journaliers
+    $sPathFichierTR = dossier de sauvegarde des fichiers temps réel
+    $sBaseASDO = nom de la base ASDO à interroger par défaut
+    $DESACTIVE_MEL="" -> si cette variable existe (non commentée), les alertes par mél sont désactivées
+
+  Variables globales du module envoi_mel.au3 :
+    $s_SmtpServer = serveur SMTP
+    $s_FromName = @ComputerName
+    $s_FromAddress = @ComputerName & "@domaine"
+
+
+  Recette d'installation et d'utilisation :
+    1 - télécharger l'interpréteur Autoit (https://www.autoitscript.com/site/autoit/downloads/)
+    2 - installer
+    3 - créer un dossier pour y déposer le script autoit parsivel.au3 et ses modules
+    4 - ajuster les variables globales du début du script
+    5 - créer un script batch (*.bat) de lancement du script autoit avec un contenu du type
+        @echo off
+        "C:\Program Files (x86)\AutoIt3\AutoIt3.exe" "C:\chemin\vers\parsivel.au3" > "C:\chemin\vers\parsivel.log"
+    6 - créer une tâche planifiée pour exécuter le script batch à intervalle régulier
+
+    Les fichiers journaliers contenant les données antérieures à aujourd'hui sont créés dans le
+    dossier $sPathFichier. La première exécution du script dans la journée, crée le fichier journalier
+    de la veille. Les suivantes crées des fichiers partiels de la journée en cours (temps réel).
+    L'idéal est de créer une tâche planifiée juste après minuit qui peut ou non se répétée x fois dans
+    la journée.
+    Les fichiers contenant des données du jour sont enregistrées dans le dossier $sPathFichierTR.
+    A chaque appel, la totalité des données du jour sont récupérées.
 
 Derniere modification : 23/02/2024
 
@@ -13,7 +97,6 @@ Derniere modification : 23/02/2024
 
 #pragma compile(Console, false)
 
-; Script Start - Add your code below here
 #include <Misc.au3>
 #include <Date.au3>
 #include <GuiTab.au3>
@@ -26,31 +109,52 @@ Derniere modification : 23/02/2024
 #include "log.au3"
 #include "envoi_mel.au3"
 
+Opt("MouseCoordMode", 2)
+
 Const $sASDOExec = "ASDO.exe"
+
+; ===============================================================================================================================
+; Variables globales à ajuster
+; ===============================================================================================================================
+
 Const $sASDOPath = "D:\ASDO\" & $sASDOExec
 Const $sASDOversion = "1.15.0.0"
 Const $sNomFenetreParsivel = "[TITLE:ASDO;CLASS:TASDOForm.UnicodeClass]"
-Const $sAdressesMel = "boitel@lmd.ipsl.fr;lapouge@lmd.ipsl.fr;osane@ipsl.fr"
-;~ Const $sAdressesMel = "boitel@lmd.ipsl.fr"
-;~ Const $sPrefixeFichier = "parsivel_Lpn"
+Const $sAdressesMel = "boitel@lmd.ipsl.fr"
+Global $mPrefixeFichier[]
+$mPrefixeFichier["0SIRTA_LPN"]="parsivel_Lpn"
+$mPrefixeFichier["00000SIRTA"]="parsivel"
 Const $sPathFichier = "D:\data\parsivel"
 Const $sPathFichierTR = $sPathFichier&"\tr"
-Const $sLastDateFile = @ScriptDir & "\last_date.txt"
+Global $sBaseASDO = "0SIRTA_LPN"
+;~Global $sBaseASDO = "00000SIRTA"
+;~ commenter la declaration ci-dessous pour activer l'envoi des mels d'alerte
+;~ Const $DESACTIVE_MEL=""
 
-$sBaseASDO = "0SIRTA_LPN"
-;~ $sBaseASDO = "00000SIRTA"
+; ===============================================================================================================================
+; Fonctions diverses et variables de travail
+; ===============================================================================================================================
+
+Const $sLastDateFile = @ScriptDir & "\last_date.txt"
 
 Global $hCtrlDateDebut, $TDateTimePicker, $hCtrlDateFin, $hCtrlHeureDebut, $TDateTimePicker, $hCtrlHeureFin, _
    $hCtrlModeLine, $hCtrlBase, $hCtrlTimeRange
 
-Opt("MouseCoordMode", 2)
-
-;~ commenter la declaration ci-dessous pour activer l'envoi des mels d'alerte
-;~ Const $DESACTIVE_MEL=""
-
-;~ Attend au maximum $iTimeOut secondes, qu'un objet control passe dans l'etat $sEtat.
-;~ Les etats possibles sont ceux de la fonction ControlCommand()
-;~ $iTimeOut = 0 -> pas de timeout
+; #FUNCTION# ====================================================================================================================
+; Name ..........: ControlStateWait
+; Description ...: Attend au maximum $iTimeOut secondes, que le control $controlID passe dans l'etat $sEtat.
+; Syntax ........: ControlStateWait ($hWnd, $controlID, $sEtat[, $iTimeout = 0])
+; Parameters ....: $hWnd                - a handle value.
+;                  $controlID           - an ID control.
+;                  $sEtat               - a string value ("IsEnabled", "IsVisible", ...)
+;                  $iTimeout            - [optional] an integer value. Default is 0.
+; Return values .: False -> état du contrôle différent de $sEtat
+;                  True -> l'état du contrôle est $sEtat
+; Modified ......:
+; Remarks .......: $iTimeOut = 0 -> pas de timeout
+;                  Les etats possibles sont ceux de la fonction ControlCommand()
+; Example .......:
+; ===============================================================================================================================
 Func ControlStateWait ($hWnd, $controlID, $sEtat, $iTimeout=0)
    $hTimer = TimerInit()
    while Not ControlCommand ($hWnd, "", $controlID, $sEtat, "")
@@ -74,10 +178,24 @@ Func SetTime (Const $hWnd, Const $sCtrlId, Const $sDate)
    ControlSend ($hWnd, "", $sCtrlId, $sDate)
 EndFunc
 
-;~ La fenetre principale de l'application ne repond plus quand l'application charge des
-;~ donnees dans l'interface ou fait une sauvegarde dans un fichier. Cette fonction
-;~ attend qu'un contrôle de l'interface de l'application soir à nouveau accessible.
-;~ Faux est retourne si la fenetre n'a pas repondu au dela de $iTimeout secondes sinon vrai
+; #FUNCTION# ====================================================================================================================
+; Name ..........: ControlWaitEnable
+; Description ...:
+; Syntax ........: ControlWaitEnable (Const $hWnd, Const $sText, Const $idControl[, $iTimeout = 0])
+; Parameters ....: $hWnd                - [const] a handle value.
+;                  $sText               - [const] a string value.
+;                  $idControl           - [const] an integer value.
+;                  $iTimeout            - [optional] an integer value. Default is 0.
+; Return values .: Faux est retourné si la fenêtre n'a pas repondu au delà de $iTimeout secondes sinon vrai
+; Modified ......:
+; Remarks .......: Est utilisée pour détecter quand la fenêtre principale n'est plus verrouillée par la sauvegarde des données.
+;                  On cherche à lire le contenu texte d'un des contrôles enfants de la fenêtre principale.
+;                  La fonction ControlStateWait() ne semble pas faire l'affaire.
+;                  Contrairement aux apparences, ce n'est pas une fonction générique. Le contrôle choisi doit contenir du texte
+;                  récupérable. Dans ce script c'est le comboBox qui contient la liste des bases qui est utilisé (visible
+;                  uniquement en mode offline).
+; Example .......: No
+; ===============================================================================================================================
 Func ControlWaitEnable (Const $hWnd, Const $sText, Const $idControl, $iTimeout=0)
    $iSommeSleep = 0
    Const $iDelai = 250 ; millisecondes
@@ -93,7 +211,16 @@ Func ControlWaitEnable (Const $hWnd, Const $sText, Const $idControl, $iTimeout=0
    Return True
 EndFunc
 
-;~ Func InitASDO (Const $hWnd, Const $sBaseASDO)
+; #FUNCTION# ====================================================================================================================
+; Name ..........: InitASDO
+; Description ...: Configuration du logiciel ASDO et activation des acquisitions
+; Syntax ........: InitASDO (Const $hWnd)
+; Parameters ....: $hWnd                - [const] a handle value. Fenêtre principale d'ASDO.
+; Return values .: None
+; Modified ......:
+; Remarks .......: Si le lancement des acquisitions échoue, le script s'arrête sur une erreur.
+; Example .......: No
+; ===============================================================================================================================
 Func InitASDO (Const $hWnd)
    ;~ Active la sauvegarde dans la base de l'application ASDO
    ControlCommand ($hWnd, "", "Store Data in Database", "Check", "")
@@ -114,58 +241,73 @@ Func InitASDO (Const $hWnd)
    EndIf
 EndFunc
 
-;~ Les numeros d'instance releves avec 'Autoit Window Info' qui permettent d'identifier les controles de l'onglet 'Data',
-;~ changent apres que le ControlEnable de bascule de off vers online a ete modifie
-;~ Pour identifier de maniere certaine les controles on recherche les handle qui eux ne changent pas tant que le programme
-;~ n'est pas arrete. Le recherche et l'identification d'un controle se fait par les coordonnees du point ~central
-;~ du controle dans la fenetre et sa classe.
+; #FUNCTION# ====================================================================================================================
+; Name ..........: IdentifierControles
+; Description ...: Recherche les handles d'une liste de contrôles de la fenêtre $hWnd
+; Syntax ........: IdentifierControles (Const $hWnd)
+; Parameters ....: $hWnd                - [const] a handle value. Handle de la fenetre principale de ASDO
+; Return values .: None
+; Modified ......:
+; Remarks .......: Les numeros d'instance releves avec 'Autoit Window Info' qui permettent d'identifier les contrôles de l'onglet
+;                  'Data', ne sont pas constants au cours de l'exécution du programme.
+;                  Pour identifier les contrôles de manière certaine on recherche leur handle qui eux ne changent pas
+;                  tant que le programme n'est pas arrêté. La recherche et l'identification des contrôles de l'onglet 'Data'
+;                  se fait par les coordonnées du point central du contrôle dans la fenêtre et sa classe
+;                  (obtenus par 'Autoit Window Info').
+;                  A la sortie de la fonction, les handles des contrôles recherchés sont dans des variables globales
+;                  Ex : $hCtrlDateDebut pour le contrôle DatePicker de choix de la date de début de la période de temps à
+;                  sélectionner.
+; ===============================================================================================================================
 Func IdentifierControles (Const $hWnd)
-;~  pour chaque controle : posX (~centre), posY (~centre), classe, nom de la variable globale qui va recevoir le handle
-   local $aCtrls[][] = [[40, 40, "TTntComboBox.UnicodeClass", "hCtrlModeLine"], _
-   [120, 640, "TDateTimePicker", "hCtrlDateDebut"],[120, 665, "TDateTimePicker", "hCtrlDateFin"], _
-   [200, 640, "TDateTimePicker", "hCtrlHeureDebut"], [200, 665, "TDateTimePicker", "hCtrlHeureFin"], _
-   [200, 50, "TTntComboBox.UnicodeClass", "hCtrlBase"], [200, 620, "TTntComboBox.UnicodeClass", "hCtrlTimeRange"]]
-   local $iNbCtrlTrouves = 0
-   local $bOffLine = False
+    ; Chaque ligne contient les informations permettant d'identifier un contrôle
+    ; posX (~centre), posY (~centre), classe, nom de la variable globale qui va recevoir le handle
+    local $aCtrls[][] = [[40, 40, "TTntComboBox.UnicodeClass", "hCtrlModeLine"], _
+    [120, 640, "TDateTimePicker", "hCtrlDateDebut"],[120, 665, "TDateTimePicker", "hCtrlDateFin"], _
+    [200, 640, "TDateTimePicker", "hCtrlHeureDebut"], [200, 665, "TDateTimePicker", "hCtrlHeureFin"], _
+    [200, 50, "TTntComboBox.UnicodeClass", "hCtrlBase"], [200, 620, "TTntComboBox.UnicodeClass", "hCtrlTimeRange"]]
+    local $iNbCtrlTrouves = 0
+    local $bOffLine = False
 
-;~ La position des controles depend de la taille de la fenetre. On doit donc fixer la taille de la fenetre
-;~ a celle qui a ete choisie au moment ou ont ete releve les positions des controles
-   WinMove ($hWnd, "", Default, Default, 823, 764)
-   ;~ Pour etre certain d'etre dans l'onglet 'Data'
-   $hCtrlTab = ControlGetHandle ($hWnd, "", "[CLASS:TTntPageControl.UnicodeClass; INSTANCE:1]")
-   $iIndex = _GUICtrlTab_FindTab ($hCtrlTab, "Data")
-   ;~ si l'onglet selectionne est deja 'Data' on ne le reselectionne pas par un clic car cela
-   ;~ empeche la suite du code de fonctionner correctement (selection des dates) ?!
-   If _GUICtrlTab_GetCurSel ($hCtrlTab) <> $iIndex Then
-	  _GUICtrlTab_ClickTab ($hCtrlTab, $iIndex)
-   EndIf
+    ; La position des contrôles depend de la taille de la fenetre. On doit donc fixer la taille de la fenetre
+    ; à celle qui a ete choisie au moment ou ont ete releve les positions des controles avec 'Autoit Window Info'
+    WinMove ($hWnd, "", Default, Default, 823, 764)
+    ; Pour être certain d'être dans l'onglet 'Data'
+    $hCtrlTab = ControlGetHandle ($hWnd, "", "[CLASS:TTntPageControl.UnicodeClass; INSTANCE:1]")
+    $iIndex = _GUICtrlTab_FindTab ($hCtrlTab, "Data")
+    ; si l'onglet selectionné est déjà 'Data' on ne le resélectionne pas par un clic car cela
+    ; empêche la suite du code de fonctionner correctement (selection des dates) ?!
+    If _GUICtrlTab_GetCurSel ($hCtrlTab) <> $iIndex Then
+        _GUICtrlTab_ClickTab ($hCtrlTab, $iIndex)
+    EndIf
 
-   $iCtrlNb = UBound ($aCtrls) ; nombre de controle a identifier
-   Local $aWins = _WinAPI_EnumChildWindows ($hWnd)
-   $iWinNb = $aWins[0][0] ; nombre de fentres enfants (controles) trouvees dans l'application
-   For $j=0 To $iCtrlNb-1
-	  For $i=1 To $iWinNb
-;~ 		 la classe du controle teste est-il de la meme qu'un de ceux repertories dans le tableau $aCtrls[] et si oui
-;~ 		 inclut-il dans sa surface le point central releve. Si ces deux criteres sont verifies c'est suffisant
-;~ 		 pour identifier un controle
-		 $aPos = ControlGetPos ($hWnd, "", $aWins[$i][0])
-		 If $aCtrls[$j][2] == $aWins[$i][1] And _WinAPI_PtInRectEx ($aCtrls[$j][0], $aCtrls[$j][1], $aPos[0], $aPos[1], $aPos[0]+$aPos[2], $aPos[1]+$aPos[3]) Then
-			$iNbCtrlTrouves += 1
-			Assign  ($aCtrls[$j][3], $aWins[$i][0], $ASSIGN_FORCEGLOBAL)
-			If Not $bOffLine And $hCtrlModeLine And $hCtrlModeLine = $aWins[$i][0] Then
-;~ 			Une fois que le controle de selection de mode est trouve on bascule en mode offline pour pouvoir avoir acces
-;~ 			au controle de selection de la base. Note : le controle de selection de la base doit absolument se trouver apres
-;~ 			le controle de mode dans le tableau $aCtrls[]
-			   _DebugOut ("Passage en mode offline")
-			   ControlCommand($hWnd, "", $hCtrlModeLine, "SelectString", "Offline")
-			   $bOffLine = True
-			   $aWins = _WinAPI_EnumChildWindows ($hWnd)
-			   $iWinNb = $aWins[0][0]
-			EndIf
-			ExitLoop
-		 EndIf
-	  Next
-   Next
+    $iCtrlNb = UBound ($aCtrls) ; nombre de contrôles à identifier
+    Local $aWins = _WinAPI_EnumChildWindows ($hWnd)
+    $iWinNb = $aWins[0][0] ; nombre de fenêtres enfants (controles) trouvées dans l'application
+    For $j=0 To $iCtrlNb-1
+        ; recherche du handle du $j ième contrôle parmi tous ceux de la fenêtre
+        For $i=1 To $iWinNb
+        $aPos = ControlGetPos ($hWnd, "", $aWins[$i][0])
+        ; Même position et même classe -> la fenêtre du contrôle est trouvée
+        If $aCtrls[$j][2] == $aWins[$i][1] And _WinAPI_PtInRectEx ($aCtrls[$j][0], $aCtrls[$j][1], $aPos[0], $aPos[1], $aPos[0]+$aPos[2], $aPos[1]+$aPos[3]) Then
+            $iNbCtrlTrouves += 1
+            ; affectation des handles des contrôles à des variables globales
+            Assign($aCtrls[$j][3], $aWins[$i][0], $ASSIGN_FORCEGLOBAL)
+            If Not $bOffLine And $hCtrlModeLine And $hCtrlModeLine = $aWins[$i][0] Then
+                ; Une fois que le contrôle de sélection de mode est trouvé on bascule en mode offline pour pouvoir avoir acces
+                ; au contrôle de sélection de la base qui sinon n'est pas trouvé par _WinAPI_EnumChildWindows().
+                ; Note : c'est pourquoi le contrôle de sélection de la base doit absolument se trouver apres
+                ; le contrôle de mode dans le tableau $aCtrls[]
+                _DebugOut ("Passage en mode offline")
+                ControlCommand($hWnd, "", $hCtrlModeLine, "SelectString", "Offline")
+                $bOffLine = True
+                $aWins = _WinAPI_EnumChildWindows($hWnd)
+                $iWinNb = $aWins[0][0]
+                ; $j=0
+            EndIf
+            ExitLoop
+        EndIf
+        Next
+    Next
    If $iNbCtrlTrouves <> $iCtrlNb Then
 	  $sMsg = $iNbCtrlTrouves & " trouves sur " & $iCtrlNb
 	  _DebugOut ($sMsg)
@@ -176,23 +318,23 @@ Func IdentifierControles (Const $hWnd)
 EndFunc
 
 Func FinDuScript ($hWnd)
-   _DebugOut ("Passage en mode online")
-   ControlCommand($hWnd, "", $hCtrlModeLine, "SelectString", "Online")
-   _DebugOut ("Fin du script")
+    _DebugOut ("Passage en mode online")
+    ControlCommand($hWnd, "", $hCtrlModeLine, "SelectString", "Online")
+    _DebugOut ("Fin du script")
 EndFunc
 
-;~ ################################################################################
-;~ Debut du script
-;~ ################################################################################
+; ===============================================================================================================================
+; Debut du script
+; ===============================================================================================================================
 
-;~ Fichier de log cree uniquement si execution de la version compilee du script
+; Fichier de log créé uniquement si exécution de la version compilée du script
 If @Compiled Then
-   $sDirLog = @ScriptDir & "\log\"
-   If Not FileExists ($sDirLog) Then DirCreate ($sDirLog)
-   $sFichLog = StringRegExpReplace (@ScriptName, "([^.]*).*", "\1.log", 1)
-   RotationLog ($sDirLog, $sFichLog)
-   $sFichLog = $sDirLog & $sFichLog
-   _DebugSetup ("", False, 4, $sFichLog , True)
+    $sDirLog = @ScriptDir & "\log\"
+    If Not FileExists ($sDirLog) Then DirCreate ($sDirLog)
+    $sFichLog = StringRegExpReplace (@ScriptName, "([^.]*).*", "\1.log", 1)
+    RotationLog ($sDirLog, $sFichLog)
+    $sFichLog = $sDirLog & $sFichLog
+    _DebugSetup ("", False, 4, $sFichLog , True)
 Else
    _DebugSetup ("", False, 2, "" , True)
 EndIf
@@ -205,10 +347,11 @@ If _Singleton (@ScriptName, 1) = 0 Then
    Exit (1)
 EndIf
 
-;-------------------------------------------------------------------------------
-;~ Lecture des arguments optionnels de la ligne de commande (1 : date a recuperer, 2 : base a interroger)
-;~ on e récupère jamais plus d'une journée à la fois. La date de fin est toujours minuit après la date de début
-;~ Fixe les dates de debut et de fin
+; ===============================================================================================================================
+; Lecture des arguments optionnels de la ligne de commande (1 : date a recuperer, 2 : base a interroger)
+; On ne récupère jamais plus d'une journée à la fois. La date de fin est toujours minuit après la date de début
+
+; Fixe les dates de debut et de fin
 Local $sDateDebut
 Local $sDateFin
 Local $sAujourdhui = _NowCalcDate()
@@ -272,7 +415,7 @@ EndIf
 ; dans ce cas la redémarrer
 WinSetState($hWnd, "", @SW_MINIMIZE)
 WinSetState($hWnd, "", @SW_RESTORE)
-If Not BitAND(WinGetState($hWnd), $WIN_STATE_VISIBLE ) Then
+If Not BitAND(WinGetState($hWnd), $WIN_STATE_VISIBLE) Then
 	_DebugOut ("Echec de l'activation de la fenêtre ASDO. Arret du programme ASDO et relance du script " & @ScriptFullPath)
 	ProcessClose ($sASDOExec)
 	If Not ProcessWaitClose ($sASDOExec, 5) Then
@@ -315,7 +458,14 @@ If Not IdentifierControles ($hWnd) Then
 EndIf
 
 _DebugOut ("Choix de la base " & $sBaseASDO)
-;~ ... selection de la base SIRTA (identifiant de la station indique dans la configuration de l'instrument et ...
+If Not MapExists($mPrefixeFichier, $sBaseASDO) Then
+    $sMsg = "Pas de préfixe de fichier défini pour la base " & $sBaseASDO
+    _DebugOut ($sMsg)
+    EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+    Exit(1)
+EndIf
+
+; Sélection de la base SIRTA (identifiant de la station indiqué dans la configuration de l'instrument ...
 ControlCommand($hWnd, "", $hCtrlBase, "SelectString", $sBaseASDO)
 $sBaseSelec = ControlCommand($hWnd, "", $hCtrlBase, "GetCurrentSelection", $sBaseASDO)
 
@@ -325,14 +475,14 @@ If $sBaseSelec <> $sBaseASDO Then
    Exit (1)
 EndIf
 
-;~ ... choix d'une periode de donnees avec dates de debut et de fin
+; ... et choix d'une periode de donnees avec dates de debut et de fin
 ControlCommand($hWnd, "", $hCtrlTimeRange, "SelectString", "Arbitrary")
 
-;~ Date et heure de debut et de fin
-;~ ATTENTION : l'horodatage semble etre en fin de mesure c'est pourquoi l'heure de la premiere mesure recuperee
-;~ est a 00:01 et pas 00:00. Ne pas modifier le code pour compenser et avoir la mesure horodatee 00:00 mais
-;~ laisser les heures de recuperation a 00:00
-;~ Le programme est cense etre lance a minuit
+; Date et heure de debut et de fin
+; ATTENTION : l'horodatage semble etre en fin de mesure c'est pourquoi l'heure de la premiere mesure recuperee
+; est a 00:01 et pas 00:00. Ne pas modifier le code pour compenser et avoir la mesure horodatee 00:00 mais
+; laisser les heures de recuperation a 00:00
+; Le programme est cense etre lance a minuit
 
 $aSplitDate = StringSplit ($sDateDebut, "/", $STR_NOCOUNT)
 $sDateStart = $aSplitDate[2] & "/" & $aSplitDate[1] & "/" & $aSplitDate[0]
@@ -345,35 +495,35 @@ $sTimeEnd = "00:00:00"
 _DebugOut ("Debut " & $sDateStart & " " & $sTimeStart)
 _DebugOut ("Fin " & $sDateEnd & " " & $sTimeEnd)
 
-;~ Il y deux manieres de saisir la date dans l'interface.
-;~ 1 - a l'aide du control calendrier
-;~ 2 - par une saisie au clavier des valeurs de la date dans les 3 champs du control
-;~ ControlSetText () ne fonctionne pas
-;~
-;~ methode 1 : echec de la simulation meme avec la fonction _GUICtrlDTP_SetSystemTime().
-;~ La date apparait bien correctement mais n'est pas prise en compte
-;~ methode 2 : semble fonctioner, en envoyant la sequence de caracteres correspondant a la date apres
-;~ avoir pris la precaution d'attribuer le focus au control et avoir clique dedans pour
-;~ selectionner le premier champs (celui du jour)
+; Il y deux manieres de saisir la date dans l'interface.
+; 1 - a l'aide du control calendrier
+; 2 - par une saisie au clavier des valeurs de la date dans les 3 champs du control
+; ControlSetText () ne fonctionne pas
+;
+; methode 1 : echec de la simulation meme avec la fonction _GUICtrlDTP_SetSystemTime().
+; La date apparait bien correctement mais n'est pas prise en compte
+; methode 2 : semble fonctioner, en envoyant la sequence de caracteres correspondant a la date apres
+; avoir pris la precaution d'attribuer le focus au control et avoir clique dedans pour
+; selectionner le premier champs (celui du jour)
 
-;~ Il semble qu'il y ait un bug dans le controle calendrier de l'interface Parsivel pour
-;~ le passage du 30 au 31 des mois ayant 31 jours. Quand on fixe la date au 31/m/2019
-;~ que ce soit pour la date de debut ou la date de fin, il inscrit la date du debut du mois
-;~ a la place c.a.d le 01/m/2019. Ce bug est apparu en 2019 !
-;~ La solution trouvee est d'envoyer deux fois la date
+; Il semble qu'il y ait un bug dans le controle calendrier de l'interface Parsivel pour
+; le passage du 30 au 31 des mois ayant 31 jours. Quand on fixe la date au 31/m/2019
+; que ce soit pour la date de debut ou la date de fin, il inscrit la date du debut du mois
+; a la place c.a.d le 01/m/2019. Ce bug est apparu en 2019 !
+; La solution trouvee est d'envoyer deux fois la date (?!)
 
 SetDate ($hWnd, $hCtrlDateDebut, $sDateStart)
 SetDate ($hWnd, $hCtrlDateDebut, $sDateStart)
-;~ SetDate ($hWnd, "", "[CLASS:TDateTimePicker; INSTANCE:9]", $sDateStart)
+; SetDate ($hWnd, "", "[CLASS:TDateTimePicker; INSTANCE:9]", $sDateStart)
 SetTime ($hWnd, $hCtrlHeureDebut, $sTimeStart)
 
 SetDate ($hWnd, $hCtrlDateFin, $sDateEnd)
 SetDate ($hWnd, $hCtrlDateFin, $sDateEnd)
-;~ SetDate ($hWnd, "", "[CLASS:TDateTimePicker; INSTANCE:7]", $sDateEnd)
+; SetDate ($hWnd, "", "[CLASS:TDateTimePicker; INSTANCE:7]", $sDateEnd)
 SetTime ($hWnd, $hCtrlHeureFin, $sTimeEnd)
 
 ControlClick ($hWnd, "", "OK")
-;~ If Not WinWaitEnable ($hWnd, 10) Then
+; ComboBox qui apparaît en mode offline et qui contient la liste des bases
 If Not ControlWaitEnable ($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]", 10) Then
    $sMsg = "L'acces à la base du logiciel ASDO ne semble pas pouvoir se faire normalement"
    _DebugOut ($sMsg)
@@ -394,7 +544,7 @@ If $hWndError And BitAND(WinGetState ($hWndError), $WIN_STATE_VISIBLE) Then
    Exit(1)
 EndIf
 
-;~ menu Database/Export Visible Range
+; menu Database/Export Visible Range
 ControlSend ($hWnd, "", "", "!dx")
 $hSaveWin = WinWait ("Enregistrer sous", "", 10)
 if Not $hSaveWin Then
@@ -403,13 +553,7 @@ if Not $hSaveWin Then
 	Exit(1)
 EndIf
 
-;~ $sFichierParsivel = $sPathFichier & "\" & $sPrefixeFichier & "_" & StringRegExpReplace ($sDateFin & "_000000", "/", "") & ".txt"
-If $sBaseASDO = "0SIRTA_LPN" Then
-   $sPrefixeFichier = "parsivel_Lpn"
-EndIf
-If $sBaseASDO = "00000SIRTA" Then
-   $sPrefixeFichier = "parsivel"
-EndIf
+$sPrefixeFichier = $mPrefixeFichier[$sBaseASDO]
 
 ;~ Sauvegarde des donnees
 If $sDateDebut = $sAujourdhui Then
@@ -424,20 +568,19 @@ If FileExists($sFichierParsivel) Then FileDelete($sFichierParsivel)
 _DebugOut ("Enregistrement des donnees dans le fichier " & $sFichierParsivel)
 
 If Not ControlSetText($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]", $sFichierParsivel) Then
-   _DebugOut ("Le champ de saisie du nom de fichier n'a pas ete trouve")
-   FinDuScript ($hWnd)
+   _DebugOut("Le champ de saisie du nom de fichier n'a pas ete trouve")
+   FinDuScript($hWnd)
    Exit(0)
 EndIf
 Local $sChemin = ControlGetText($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]")
 If Not ($sChemin == $sFichierParsivel) Then
 	_DebugOut("Le chemin de sauvegarde '" & $sChemin & "' n'est pas valide")
-	WinClose ($hSaveWin)
+	WinClose($hSaveWin)
 Else
 	_DebugOut("Chemin de sauvegarde : " & $sChemin)
-	ControlClick ($hSaveWin, "", "&Enregistrer")
+	ControlClick($hSaveWin, "", "&Enregistrer")
 	; attente de la fin de l'enregistrement
-;~ 	If Not WinWaitEnable ($hWnd, 3) Then
-	If Not ControlWaitEnable ($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]", 3) Then
+	If Not ControlWaitEnable($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]", 3) Then
 		_DebugOut("Echec de l'enregistrement")
 		WinClose ($hSaveWin)
 	EndIf
@@ -447,8 +590,8 @@ WinWaitClose ($hSaveWin)
 
 _DebugOut ("Fin de l'enregistrement")
 
-; précaution
-Sleep (1000) ; attendre que le fichier soit completement enregistre avant de compter ses lignes
+; Par précaution. Attendre que le fichier soit complètement enregistré avant de compter ses lignes
+Sleep (1000)
 If _FileCountLines ($sFichierParsivel) = 3 Then
 	$aLigne2 = _StringExplode(FileReadLine ($sFichierParsivel, 2), ";")
 	If $aLigne2[0] <> $sDateDebut Then
@@ -457,10 +600,10 @@ If _FileCountLines ($sFichierParsivel) = 3 Then
 	EndIf
 EndIf
 
-;~ Si le script est appelé avec un argument (date), cela signifie une récupération manuelle, ponctuelle.
-;~ On ne met pas à jour le fichier $sLastDateFile
+; Si le script est appelé avec un argument (date), cela signifie une récupération manuelle, ponctuelle.
+; On ne met pas à jour le fichier $sLastDateFile
 If $CmdLine[0] = 0 Then
-	; la date de debut est antérieure à aujourd'hui. On avance d'un jour
+	; La date de début est antérieure à aujourd'hui. On avance d'un jour
 	If _DateDiff ('D', $sDateDebut, $sAujourdhui) > 0 Then
 		$sDateDebut = _DateAdd('D', 1, $sDateDebut)
 	EndIf
