@@ -91,7 +91,7 @@
     Les fichiers contenant des données du jour sont enregistrées dans le dossier $sPathFichierTR.
     A chaque appel, la totalité des données du jour sont récupérées.
 
-Derniere modification : 23/02/2024
+Derniere modification : 15/09/2025
 
 #ce ----------------------------------------------------------------------------
 
