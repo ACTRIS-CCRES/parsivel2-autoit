@@ -53,7 +53,6 @@
     Contient la dernière date de la dernière données lue et est mis à jour après chaque
     récupération de données (date dernière données) sauf si la date lue est le jour courant.
 
-
   Variables globales du script parsivel.au3 :
     $sASDOPath = chemin jusqu'à l'exécutable ASDO.exe
     $sASDOversion = version du programme ASDO (propriétés asdo.exe, onglet "Détails"). Ex : 1.15.0.0
@@ -82,13 +81,13 @@
         @echo off
         "C:\Program Files (x86)\AutoIt3\AutoIt3.exe" "C:\chemin\vers\parsivel.au3" > "C:\chemin\vers\parsivel.log"
     6 - créer une tâche planifiée pour exécuter le script batch à intervalle régulier
+        L'idéal est de créer une tâche planifiée juste après minuit qui peut ou non se répétée x fois dans
+        la journée.
 
   Enregistrement des données :
     Les fichiers journaliers contenant les données antérieures à aujourd'hui sont créés dans le
     dossier $sPathFichier. La première exécution du script dans la journée, crée le fichier journalier
     de la veille. Les suivantes crées des fichiers partiels de la journée en cours (temps réel).
-    L'idéal est de créer une tâche planifiée juste après minuit qui peut ou non se répétée x fois dans
-    la journée.
     Les fichiers contenant des données du jour sont enregistrées dans le dossier $sPathFichierTR.
     A chaque appel, la totalité des données du jour disponibles sont récupérées.
 
