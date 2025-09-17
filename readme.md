@@ -89,7 +89,7 @@ parsivel.(exe|au3) [date_day [base_name]]
 5. Create a batch file (`*.bat`) to launch the AutoIt script, for example:  
    ```bat
    @echo off
-   "C:\Program Files (x86)\AutoIt3\AutoIt3.exe" ... "C:\path\to\parsivel.au3" > "C:\path\to\parsivel.log"
+   "C:\Program Files (x86)\AutoIt3\AutoIt3.exe" "C:\path\to\parsivel.au3" > "C:\path\to\parsivel.log"
    ```
 6. Create a scheduled task to execute the batch script at regular intervals.
 
