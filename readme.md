@@ -99,12 +99,13 @@ parsivel.(exe|au3) [date_day [base_name]]
 
 - **Daily files** (data before today): created in `$sPathFichier`.  
   - The first run of the day creates the daily file for the **previous day**.  
-  - Later runs create partial files for the **current day** (real-time).  
-  - Recommended: schedule a task just after midnight, optionally repeated during the day.
+  - Later runs create partial files for the **current day** (see the next section).  
 
 - **Real-time files** (data of the current day): created in `$sPathFichierTR`.  
   - At each run, **all available data of the current day** is retrieved.
 
+- Recommended: schedule a task just after midnight, optionally repeated during the day.
+  
 ---
 
 **Last modification: 09/15/2025**
