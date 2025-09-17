@@ -91,7 +91,7 @@ parsivel.(exe|au3) [date_day [base_name]]
    @echo off
    "C:\Program Files (x86)\AutoIt3\AutoIt3.exe" "C:\path\to\parsivel.au3" > "C:\path\to\parsivel.log"
    ```
-6. Create a scheduled task to execute the batch script at regular intervals.
+6. Create a scheduled task to execute the batch script at regular intervals.  
    Recommended: schedule a task just after midnight, optionally repeated during the day
 
 ---
