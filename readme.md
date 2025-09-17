@@ -92,6 +92,7 @@ parsivel.(exe|au3) [date_day [base_name]]
    "C:\Program Files (x86)\AutoIt3\AutoIt3.exe" "C:\path\to\parsivel.au3" > "C:\path\to\parsivel.log"
    ```
 6. Create a scheduled task to execute the batch script at regular intervals.
+   Recommended: schedule a task just after midnight, optionally repeated during the day
 
 ---
 
@@ -104,8 +105,7 @@ parsivel.(exe|au3) [date_day [base_name]]
 - **Real-time files** (data of the current day): created in `$sPathFichierTR`.  
   - At each run, **all available data of the current day** is retrieved.
 
-- Recommended: schedule a task just after midnight, optionally repeated during the day.
   
 ---
 
-**Last modification: 09/15/2025**
+**Last modification: 17/09/2025**
