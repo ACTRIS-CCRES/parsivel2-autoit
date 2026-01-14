@@ -50,14 +50,15 @@
     $sBaseASDO qui est utilisée.
 
     Fichier last_date.txt. Utilisé uniquement quand le script est appelé sans argument.
-    Contient la dernière date de la dernière données lue et est mis à jour après chaque
-    récupération de données (date dernière données) sauf si la date lue est le jour courant.
+    Contient la dernière date lue et est mis à jour après chaque récupération de
+    données (date dernière données) sauf si la date lue est le jour courant.
+
 
   Variables globales du script parsivel.au3 :
     $sASDOPath = chemin jusqu'à l'exécutable ASDO.exe
     $sASDOversion = version du programme ASDO (propriétés asdo.exe, onglet "Détails"). Ex : 1.15.0.0
     $sNomFenetreParsivel = identifiant de la fenêtre principale composée du titre de la fenêtre
-        et de sa class. Obtenus à partir de l'outil "Autoit Window Info" sur le fenêtre d'ASDO.
+        et de sa class. Obtenus à partir de l'outil "Autoit Window Info".
     $sAdressesMel = adresses méls séparées par des ";", destinataires des messages d'alerte
     $mPrefixeFichier = tableau associatif contenant les prefixes des fichiers de sortie pour chaque
         base ASDO.
@@ -69,27 +70,26 @@
   Variables globales du module envoi_mel.au3 :
     $s_SmtpServer = serveur SMTP
     $s_FromName = @ComputerName
-    $s_FromAddress = @ComputerName & "@mon_domaine"
+    $s_FromAddress = @ComputerName & "@domaine"
 
 
   Recette d'installation et d'utilisation :
     1 - télécharger l'interpréteur Autoit (https://www.autoitscript.com/site/autoit/downloads/)
-    2 - installer (choisir le mode édition plutôt que exécution quand c'est proposé)
+    2 - installer
     3 - créer un dossier pour y déposer le script autoit parsivel.au3 et ses modules
     4 - ajuster les variables globales du début du script
     5 - créer un script batch (*.bat) de lancement du script autoit avec un contenu du type
         @echo off
         "C:\Program Files (x86)\AutoIt3\AutoIt3.exe" "C:\chemin\vers\parsivel.au3" > "C:\chemin\vers\parsivel.log"
     6 - créer une tâche planifiée pour exécuter le script batch à intervalle régulier
-        L'idéal est de créer une tâche planifiée juste après minuit qui peut ou non se répétée x fois dans
-        la journée.
 
-  Enregistrement des données :
     Les fichiers journaliers contenant les données antérieures à aujourd'hui sont créés dans le
     dossier $sPathFichier. La première exécution du script dans la journée, crée le fichier journalier
     de la veille. Les suivantes crées des fichiers partiels de la journée en cours (temps réel).
+    L'idéal est de créer une tâche planifiée juste après minuit qui peut ou non se répétée x fois dans
+    la journée.
     Les fichiers contenant des données du jour sont enregistrées dans le dossier $sPathFichierTR.
-    A chaque appel, la totalité des données du jour disponibles sont récupérées.
+    A chaque appel, la totalité des données du jour sont récupérées.
 
 Derniere modification : 15/09/2025
 
@@ -120,7 +120,7 @@ Const $sASDOExec = "ASDO.exe"
 Const $sASDOPath = "D:\ASDO\" & $sASDOExec
 Const $sASDOversion = "1.15.0.0"
 Const $sNomFenetreParsivel = "[TITLE:ASDO;CLASS:TASDOForm.UnicodeClass]"
-Const $sAdressesMel = "boitel@lmd.ipsl.fr;lapouge@lmd.ipsl.fr"
+Const $sAdressesMel = "lapouge@lmd.ipsl.fr;aurelien.faucheux@lmd.ipsl.fr;jean-charles.dupont@ipsl.fr;clement.thorel@ipsl.fr"
 Global $mPrefixeFichier[]
 $mPrefixeFichier["0SIRTA_LPN"]="parsivel_Lpn"
 $mPrefixeFichier["00000SIRTA"]="parsivel"
@@ -548,7 +548,9 @@ EndIf
 ControlSend ($hWnd, "", "", "!dx")
 $hSaveWin = WinWait ("Enregistrer sous", "", 10)
 if Not $hSaveWin Then
-	_DebugOut("La fenêtre d'enregistrement n'est pas apparue")
+	Local $sMsg = "La fenêtre d'enregistrement n'est pas apparue"
+	EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+	_DebugOut($sMsg)
 	FinDuScript ($hWnd)
 	Exit(1)
 EndIf
