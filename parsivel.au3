@@ -591,9 +591,18 @@ EndIf
 WinWaitClose ($hSaveWin)
 
 _DebugOut ("Fin de l'enregistrement")
-
 ; Par précaution. Attendre que le fichier soit complètement enregistré avant de compter ses lignes
 Sleep (1000)
+
+; test ajouté pour comprendre pourquoi le fichier journalier est parfois enregistré dans le dossier TR malgré
+; toutes les contrôle mis en place
+_DebugOut("Verification de l'enregistrement du fichier " & $sFichierParsivel)
+If Not FileExists($sFichierParsivel) Then
+	_DebugOut("Le fichier " & $sFichierParsivel & " n'existe pas")
+Else
+	_DebugOut("Le fichier " & $sFichierParsivel & " existe")
+EndIf
+
 If _FileCountLines ($sFichierParsivel) = 3 Then
 	$aLigne2 = _StringExplode(FileReadLine ($sFichierParsivel, 2), ";")
 	If $aLigne2[0] <> $sDateDebut Then
