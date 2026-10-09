@@ -606,7 +606,9 @@ EndIf
 If _FileCountLines ($sFichierParsivel) = 3 Then
 	$aLigne2 = _StringExplode(FileReadLine ($sFichierParsivel, 2), ";")
 	If $aLigne2[0] <> $sDateDebut Then
-		_DebugOut ("La base '" & $sBaseASDO & "' ne contient pas de donnees pour la date demandee")
+		$sMsg = "La base '" & $sBaseASDO & "' ne contient pas de donnees pour la date demandee"
+		_DebugOut ($sMsg)
+		EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
 		FileDelete ($sFichierParsivel)
 	EndIf
 EndIf
