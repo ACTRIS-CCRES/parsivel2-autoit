@@ -28,7 +28,7 @@
     Autoit sur le pc où il doit être exécuté
 
  Fonction du script :
-	Ce script récupère automatiquement des données du parsivel à l'aide du
+    Ce script récupère automatiquement des données du parsivel à l'aide du
     logiciel ASDO.
     Il a été écrit pour piloter une vieille version d'ASDO qui ne proposait pas
     l'export automatique des données. Les versions récentes permettent cet
@@ -60,6 +60,9 @@
     $sNomFenetreParsivel = identifiant de la fenêtre principale composée du titre de la fenêtre
         et de sa class. Obtenus à partir de l'outil "Autoit Window Info".
     $sAdressesMel = adresses méls séparées par des ";", destinataires des messages d'alerte
+    Cette variable peut aussi être initialisée à partir d'une liste d'adresses mél enregistrées
+    dans un fichier adresses_mel.txt placé dans le dossier du script. Les adresses doivent être
+    sur une seule ligne et séparées par des ";".
     $mPrefixeFichier = tableau associatif contenant les prefixes des fichiers de sortie pour chaque
         base ASDO.
     $sPathFichier = dossier de sauvegarde des fichiers journaliers
@@ -91,7 +94,7 @@
     Les fichiers contenant des données du jour sont enregistrées dans le dossier $sPathFichierTR.
     A chaque appel, la totalité des données du jour sont récupérées.
 
-Derniere modification : 15/09/2025
+Derniere modification : 12/11/2026
 
 #ce ----------------------------------------------------------------------------
 
@@ -120,14 +123,15 @@ Const $sASDOExec = "ASDO.exe"
 Const $sASDOPath = "D:\ASDO\" & $sASDOExec
 Const $sASDOversion = "1.15.0.0"
 Const $sNomFenetreParsivel = "[TITLE:ASDO;CLASS:TASDOForm.UnicodeClass]"
-Const $sAdressesMel = "lapouge@lmd.ipsl.fr;aurelien.faucheux@lmd.ipsl.fr;jean-charles.dupont@ipsl.fr;clement.thorel@ipsl.fr"
+Const $sFichierAdresseMel = @ScriptDir & "\adresses_mel.txt"
+$sAdressesMel = "" ; "prenom.nom@domaine; ..."
 Global $mPrefixeFichier[]
 $mPrefixeFichier["0SIRTA_LPN"]="parsivel_Lpn"
 $mPrefixeFichier["00000SIRTA"]="parsivel"
 Const $sPathFichier = "D:\data\parsivel"
 Const $sPathFichierTR = $sPathFichier&"\tr"
 Global $sBaseASDO = "0SIRTA_LPN"
-;~Global $sBaseASDO = "00000SIRTA"
+
 ;~ commenter la declaration ci-dessous pour activer l'envoi des mels d'alerte
 ;~ Const $DESACTIVE_MEL=""
 
@@ -139,6 +143,34 @@ Const $sLastDateFile = @ScriptDir & "\last_date.txt"
 
 Global $hCtrlDateDebut, $TDateTimePicker, $hCtrlDateFin, $hCtrlHeureDebut, $TDateTimePicker, $hCtrlHeureFin, _
    $hCtrlModeLine, $hCtrlBase, $hCtrlTimeRange
+
+; #FUNCTION# ====================================================================================================================
+; Name ..........: WinStdDialogBoxWait
+; Description ...: Interrompt le script jusqu'à ce que la boite de dialogue apparaisse (voir WinWait() pour les paramètres)
+; Syntax ........: WinStdDialogBoxWait (Const $sTitle, Const $sText, Const $iDelai)
+; Parameters ....: $sTitle              - [const] a string value.
+;                  $sText               - [const] a string value.
+;                  $iDelai              - [const] an integer value.
+; Return values .: le handle de la fenêtre ou 0 si le délai est expiré
+; Modified ......:
+; Example .......: No
+; ===============================================================================================================================
+Func WinStdDialogBoxWait (Const $sTitle, Const $sText, Const $iDelai)
+   Local $iPid = WinGetProcess($sTitle, $sText)
+   Local $Hwnd = 0
+   Local $hTimer = TimerInit ()
+   Do
+      Local $aHwndStdDlg = WinList("[CLASS:#32770]")
+      For $i=1 To $aHwndStdDlg[0][0]
+         If WinGetProcess($aHwndStdDlg[$i][1]) = $iPid Then
+            $Hwnd = $aHwndStdDlg[$i][1]
+            ExitLoop 2
+         EndIf
+      Next
+      Sleep (250)
+   Until TimerDiff($hTimer) > $iDelai*1000
+   Return $Hwnd
+EndFunc
 
 ; #FUNCTION# ====================================================================================================================
 ; Name ..........: ControlStateWait
@@ -153,15 +185,15 @@ Global $hCtrlDateDebut, $TDateTimePicker, $hCtrlDateFin, $hCtrlHeureDebut, $TDat
 ; Modified ......:
 ; Remarks .......: $iTimeOut = 0 -> pas de timeout
 ;                  Les etats possibles sont ceux de la fonction ControlCommand()
-; Example .......:
+; Example .......: No
 ; ===============================================================================================================================
 Func ControlStateWait ($hWnd, $controlID, $sEtat, $iTimeout=0)
    $hTimer = TimerInit()
    while Not ControlCommand ($hWnd, "", $controlID, $sEtat, "")
-	  If $iTimeout > 0 And TimerDiff($hTimer)/1000 > $iTimeout Then ; on se donne $iTimeout secondes pour lancer l'acquisition
-		 Return False
-	  EndIf
-	  Sleep(250)
+     If $iTimeout > 0 And TimerDiff($hTimer)/1000 > $iTimeout Then ; on se donne $iTimeout secondes pour lancer l'acquisition
+       Return False
+     EndIf
+     Sleep(250)
    WEnd
    Return True
 EndFunc
@@ -201,12 +233,12 @@ Func ControlWaitEnable (Const $hWnd, Const $sText, Const $idControl, $iTimeout=0
    Const $iDelai = 250 ; millisecondes
    $iTimeout = 1000*$iTimeout ; transformation des secondes en millisecondes
    Do
-	  Sleep ($iDelai)
-	  $iSommeSleep = $iSommeSleep + $iDelai
-	  If $iSommeSleep > $iTimeout Then
-		 Return False
-	  EndIf
-	; choix arbitraire du controle de la fenêtre $hWnd à interroger
+     Sleep ($iDelai)
+     $iSommeSleep = $iSommeSleep + $iDelai
+     If $iSommeSleep > $iTimeout Then
+       Return False
+     EndIf
+   ; choix arbitraire du controle de la fenêtre $hWnd à interroger
    Until ControlGetText ($hWnd, $sText, $idControl)
    Return True
 EndFunc
@@ -222,6 +254,11 @@ EndFunc
 ; Example .......: No
 ; ===============================================================================================================================
 Func InitASDO (Const $hWnd)
+   ;~ Récupère les adresses méls des destinataires des alertes
+   If FileExists ($sFichierAdresseMel) Then
+      $sAdressesMel = FileRead ($sFichierAdresseMel)
+   EndIf
+
    ;~ Active la sauvegarde dans la base de l'application ASDO
    ControlCommand ($hWnd, "", "Store Data in Database", "Check", "")
 
@@ -234,10 +271,10 @@ Func InitASDO (Const $hWnd)
    ;~ Relance de l'acquisition
    ControlClick ($hWnd, "", "Start")
    If Not ControlStateWait ($hWnd, "Stop", "IsEnabled", 5) Then
-	  $sMsg = "Impossible de lancer l'acquisition"
-	  _DebugOut ($sMsg)
-	  EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-	  Exit (1)
+      $sMsg = "Impossible de lancer l'acquisition"
+      _DebugOut ($sMsg)
+      EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+      Exit (1)
    EndIf
 EndFunc
 
@@ -309,10 +346,10 @@ Func IdentifierControles (Const $hWnd)
         Next
     Next
    If $iNbCtrlTrouves <> $iCtrlNb Then
-	  $sMsg = $iNbCtrlTrouves & " trouves sur " & $iCtrlNb
-	  _DebugOut ($sMsg)
-	  EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-	  Return False
+     $sMsg = $iNbCtrlTrouves & " trouves sur " & $iCtrlNb
+     _DebugOut ($sMsg)
+     EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+     Return False
    EndIf
    Return True
 EndFunc
@@ -357,21 +394,21 @@ Local $sDateFin
 Local $sAujourdhui = _NowCalcDate()
 If $CmdLine[0] > 0 Then
    If $CmdLine[0] >= 2 Then
-	  $sBaseASDO = $CmdLine[2]
+     $sBaseASDO = $CmdLine[2]
    EndIf
    If $CmdLine[0] >= 1 Then
-	  $sDateDebut = _DateAdd('D', 0, $CmdLine[1])
-	  If @error Then
-		 _DebugOut ("La date " & $CmdLine[1] & " a un format incorrect")
-		 Exit (1)
-	  EndIf
+     $sDateDebut = _DateAdd('D', 0, $CmdLine[1])
+     If @error Then
+       _DebugOut ("La date " & $CmdLine[1] & " a un format incorrect")
+       Exit (1)
+     EndIf
    EndIf
 ElseIf FileExists($sLastDateFile) Then
-	$sDateDebut = FileReadLine($sLastDateFile)
-	If Not _DateIsValid($sDateDebut) Or _DateDiff('D', $sDateDebut, $sAujourdhui) < 0 Then
-		_DebugOut("La date mémorisée est erronée ("&$sDateDebut&"). Date ramenée à la date d'aujourd'hui")
-		$sDateDebut = $sAujourdhui
-	EndIf
+   $sDateDebut = FileReadLine($sLastDateFile)
+   If Not _DateIsValid($sDateDebut) Or _DateDiff('D', $sDateDebut, $sAujourdhui) < 0 Then
+      _DebugOut("La date mémorisée est erronée ("&$sDateDebut&"). Date ramenée à la date d'aujourd'hui")
+      $sDateDebut = $sAujourdhui
+   EndIf
 EndIf
 
 If Not $sDateDebut Then $sDateDebut = $sAujourdhui
@@ -390,24 +427,26 @@ EndIf
 ;~ Le programme est-il deja lance ?
 $hWnd = WinGetHandle ($sNomFenetreParsivel)
 If Not WinExists ($hWnd) Then
-	_DebugOut ("Lancement du programme d'acquisition " & $sASDOExec)
-	$iPid = Run ($sASDOPath)
-	If $iPid = 0 Then
-		$sMsg = "Impossible de lancer " & $sASDOPath
-		_DebugOut ($sMsg)
-		EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-		Exit (1)
-	EndIf
-	$hWnd = WinWait ($sNomFenetreParsivel)
-	InitASDO ($hWnd)
+   _DebugOut ("Lancement du programme d'acquisition " & $sASDOExec)
+   $iPid = Run ($sASDOPath)
+   If $iPid = 0 Then
+      $sMsg = "Impossible de lancer " & $sASDOPath
+      _DebugOut ($sMsg)
+      EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+      Exit (1)
+   EndIf
+   $hWnd = WinWait ($sNomFenetreParsivel)
+   InitASDO ($hWnd)
+Else
+   $iPid = WinGetProcess($hWnd)
 EndIf
 
 $hWnd = WinGetHandle ($sNomFenetreParsivel)
 If ControlCommand ($hWnd, "", "Start", "IsEnabled", "") Then
-	$sMsg = "L'application ASDO est lancee mais pas l'acquisition."
-	_DebugOut ($sMsg)
-	EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-	Exit (1)
+   $sMsg = "L'application ASDO est lancee mais pas l'acquisition."
+   _DebugOut ($sMsg)
+   EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+   Exit (1)
 EndIf
 
 ; la fenêtre du programme doit être visible pour que tout fonctionne correctement
@@ -416,38 +455,38 @@ EndIf
 WinSetState($hWnd, "", @SW_MINIMIZE)
 WinSetState($hWnd, "", @SW_RESTORE)
 If Not BitAND(WinGetState($hWnd), $WIN_STATE_VISIBLE) Then
-	_DebugOut ("Echec de l'activation de la fenêtre ASDO. Arret du programme ASDO et relance du script " & @ScriptFullPath)
-	ProcessClose ($sASDOExec)
-	If Not ProcessWaitClose ($sASDOExec, 5) Then
-		_DebugOut ("Impossible d'arrêter le processus " & $sASDOExec)
-		Exit(1)
-	EndIf
-	If _WinAPI_PathIsExe (@ScriptFullPath) Then
-		Run(@ScriptFullPath)
-	Else ; pour debogage
-		Run(@AutoItExe & " /AutoIt3ExecuteScript " & @ScriptFullPath)
-	EndIf
-	Exit(0)
+   _DebugOut ("Echec de l'activation de la fenêtre ASDO. Arret du programme ASDO et relance du script " & @ScriptFullPath)
+   ProcessClose ($sASDOExec)
+   If Not ProcessWaitClose ($sASDOExec, 5) Then
+      _DebugOut ("Impossible d'arrêter le processus " & $sASDOExec)
+      Exit(1)
+   EndIf
+   If _WinAPI_PathIsExe (@ScriptFullPath) Then
+      Run(@ScriptFullPath)
+   Else ; pour debogage
+      Run(@AutoItExe & " /AutoIt3ExecuteScript " & @ScriptFullPath)
+   EndIf
+   Exit(0)
 EndIf
 
 If Not FileExists ($sPathFichier) Then
    $sMsg = "Impossible de trouver le dossier de sauvegarde : " & $sPathFichier
    _DebugOut ($sMsg)
    If Not DirCreate ($sPathFichier) Then
-	  $sMsg = "Impossible de creer le dossier : " & $sPathFichier
-	  _DebugOut ($sMsg)
-	  EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-	  Exit (1)
+     $sMsg = "Impossible de creer le dossier : " & $sPathFichier
+     _DebugOut ($sMsg)
+     EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+     Exit (1)
    EndIf
 EndIf
 If Not FileExists ($sPathFichierTR) Then
    $sMsg = "Impossible de trouver le dossier de sauvegarde : " & $sPathFichierTR
    _DebugOut ($sMsg)
    If Not DirCreate ($sPathFichierTR) Then
-	  $sMsg = "Impossible de creer le dossier : " & $sPathFichierTR
-	  _DebugOut ($sMsg)
-	  EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-	  Exit (1)
+     $sMsg = "Impossible de creer le dossier : " & $sPathFichierTR
+     _DebugOut ($sMsg)
+     EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+     Exit (1)
    EndIf
 EndIf
 
@@ -546,24 +585,25 @@ EndIf
 
 ; menu Database/Export Visible Range
 ControlSend ($hWnd, "", "", "!dx")
-$hSaveWin = WinWait ("Enregistrer sous", "", 10)
+;~ $hSaveWin = WinWait ("Enregistrer sous", "", 10)
+$hSaveWin = WinStdDialogBoxWait ($sNomFenetreParsivel, "", 10)
 if Not $hSaveWin Then
-	Local $sMsg = "La fenêtre d'enregistrement n'est pas apparue"
-	EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-	_DebugOut($sMsg)
-	FinDuScript ($hWnd)
-	Exit(1)
+   Local $sMsg = "La fenêtre d'enregistrement n'est pas apparue"
+   EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+   _DebugOut($sMsg)
+   FinDuScript ($hWnd)
+   Exit(1)
 EndIf
 
 $sPrefixeFichier = $mPrefixeFichier[$sBaseASDO]
 
 ;~ Sauvegarde des donnees
 If $sDateDebut = $sAujourdhui Then
-	_DebugOut("Temps réel")
-	Local $sChemin=$sPathFichierTR
+   _DebugOut("Temps réel")
+   Local $sChemin=$sPathFichierTR
 Else
-	_DebugOut("Fichier journalier")
-	Local $sChemin=$sPathFichier
+   _DebugOut("Fichier journalier")
+   Local $sChemin=$sPathFichier
 EndIf
 $sFichierParsivel = $sChemin & "\" & $sPrefixeFichier & "_" & StringRegExpReplace (StringReplace  ($sDateDebut, "/", "") & "_000000", "/", "") & ".txt"
 If FileExists($sFichierParsivel) Then FileDelete($sFichierParsivel)
@@ -576,16 +616,20 @@ If Not ControlSetText($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]", $sFichierParsiv
 EndIf
 Local $sChemin = ControlGetText($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]")
 If Not ($sChemin == $sFichierParsivel) Then
-	_DebugOut("Le chemin de sauvegarde '" & $sChemin & "' n'est pas valide")
-	WinClose($hSaveWin)
+   _DebugOut("Le chemin de sauvegarde '" & $sChemin & "' n'est pas valide")
+   WinClose($hSaveWin)
 Else
-	_DebugOut("Chemin de sauvegarde : " & $sChemin)
-	ControlClick($hSaveWin, "", "&Enregistrer")
-	; attente de la fin de l'enregistrement
-	If Not ControlWaitEnable($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]", 3) Then
-		_DebugOut("Echec de l'enregistrement")
-		WinClose ($hSaveWin)
-	EndIf
+   _DebugOut("Chemin de sauvegarde : " & $sChemin)
+;~ 	ControlClick($hSaveWin, "", "&Enregistrer")
+   ; bouton "Enregistrer"
+   ControlClick($hSaveWin, "", "[CLASS:Button; INSTANCE:2]")
+   Local $aControlHandles = _WinAPI_EnumChildWindows($hSaveWin)
+
+   ; attente de la fin de l'enregistrement
+   If Not ControlWaitEnable($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]", 3) Then
+      _DebugOut("Echec de l'enregistrement")
+      WinClose ($hSaveWin)
+   EndIf
 EndIf
 
 WinWaitClose ($hSaveWin)
@@ -598,31 +642,31 @@ Sleep (1000)
 ; toutes les contrôle mis en place
 _DebugOut("Verification de l'enregistrement du fichier " & $sFichierParsivel)
 If Not FileExists($sFichierParsivel) Then
-	_DebugOut("Le fichier " & $sFichierParsivel & " n'existe pas")
+   _DebugOut("Le fichier " & $sFichierParsivel & " n'existe pas")
 Else
-	_DebugOut("Le fichier " & $sFichierParsivel & " existe")
+   _DebugOut("Le fichier " & $sFichierParsivel & " existe")
 EndIf
 
 If _FileCountLines ($sFichierParsivel) = 3 Then
-	$aLigne2 = _StringExplode(FileReadLine ($sFichierParsivel, 2), ";")
-	If $aLigne2[0] <> $sDateDebut Then
-		$sMsg = "La base '" & $sBaseASDO & "' ne contient pas de donnees pour la date demandee"
-		_DebugOut ($sMsg)
-		EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-		FileDelete ($sFichierParsivel)
-	EndIf
+   $aLigne2 = _StringExplode(FileReadLine ($sFichierParsivel, 2), ";")
+   If $aLigne2[0] <> $sDateDebut Then
+      $sMsg = "La base '" & $sBaseASDO & "' ne contient pas de donnees pour la date demandee"
+      _DebugOut ($sMsg)
+      EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+      FileDelete ($sFichierParsivel)
+   EndIf
 EndIf
 
 ; Si le script est appelé avec un argument (date), cela signifie une récupération manuelle, ponctuelle.
 ; On ne met pas à jour le fichier $sLastDateFile
 If $CmdLine[0] = 0 Then
-	; La date de début est antérieure à aujourd'hui. On avance d'un jour
-	If _DateDiff ('D', $sDateDebut, $sAujourdhui) > 0 Then
-		$sDateDebut = _DateAdd('D', 1, $sDateDebut)
-	EndIf
-	_DebugOut("Mémorisation de la prochaine date à lire : " & $sDateDebut)
-	If FileExists($sLastDateFile) Then FileDelete($sLastDateFile)
-	FileWriteLine($sLastDateFile, $sDateDebut)
+   ; La date de début est antérieure à aujourd'hui. On avance d'un jour
+   If _DateDiff ('D', $sDateDebut, $sAujourdhui) > 0 Then
+      $sDateDebut = _DateAdd('D', 1, $sDateDebut)
+   EndIf
+   _DebugOut("Mémorisation de la prochaine date à lire : " & $sDateDebut)
+   If FileExists($sLastDateFile) Then FileDelete($sLastDateFile)
+   FileWriteLine($sLastDateFile, $sDateDebut)
 EndIf
 
 FinDuScript ($hWnd)

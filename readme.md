@@ -64,6 +64,7 @@ parsivel.(exe|au3) [date_day [base_name]]
 - `$sASDOversion` = ASDO program version (check `asdo.exe` properties, "Details" tab), e.g. `1.15.0.0`  
 - `$sNomFenetreParsivel` = identifier of the main window (title + class), obtained using the *AutoIt Window Info* tool on the ASDO window  
 - `$sAdressesMel` = email addresses separated by `;` (alert recipients)  
+This variable can also be initialized from a list of email addresses saved in a file named `adresses_mel.txt` located in the script's folder. The addresses must be on a single line and separated by semicolons (;).   
 - `$mPrefixeFichier` = associative array of output file prefixes for each ASDO database  
 - `$sPathFichier` = folder for daily files  
 - `$sPathFichierTR` = folder for real-time files  
@@ -86,7 +87,7 @@ parsivel.(exe|au3) [date_day [base_name]]
 2. Install AutoIt (choose Edit mode rather than Run when prompted)  
 3. Create a folder and place `parsivel.au3` and its modules inside.  
 4. Adjust the global variables at the beginning of the script.  
-5. Create a batch file (`*.bat`) to launch the AutoIt script, for example:  
+5. If the script is not compiled, create a batch file (*.bat) to launch the AutoIt script, for example:  
    ```bat
    @echo off
    "C:\Program Files (x86)\AutoIt3\AutoIt3.exe" "C:\path\to\parsivel.au3" > "C:\path\to\parsivel.log"
@@ -106,6 +107,12 @@ parsivel.(exe|au3) [date_day [base_name]]
   - At each run, **all available data of the current day** is retrieved.
 
   
+---
+
+## Debugging
+
+Currently, the messages recorded in the log file or sent by email are in French.  
+
 ---
 
 **Last modification: 17/09/2025**
