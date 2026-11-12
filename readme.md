@@ -115,4 +115,4 @@ Currently, the messages recorded in the log file or sent by email are in French.
 
 ---
 
-**Last modification: 12/11/2025**
+**Last modification: 12/11/2026**
