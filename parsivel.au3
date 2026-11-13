@@ -623,7 +623,6 @@ Else
 ;~ 	ControlClick($hSaveWin, "", "&Enregistrer")
    ; bouton "Enregistrer"
    ControlClick($hSaveWin, "", "[CLASS:Button; INSTANCE:2]")
-   Local $aControlHandles = _WinAPI_EnumChildWindows($hSaveWin)
 
    ; attente de la fin de l'enregistrement
    If Not ControlWaitEnable($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]", 3) Then
@@ -639,25 +638,26 @@ _DebugOut ("Fin de l'enregistrement")
 Sleep (1000)
 
 ; test ajouté pour comprendre pourquoi le fichier journalier est parfois enregistré dans le dossier TR malgré
-; toutes les contrôle mis en place
+; tous les contrôles mis en place
 _DebugOut("Verification de l'enregistrement du fichier " & $sFichierParsivel)
 If Not FileExists($sFichierParsivel) Then
    _DebugOut("Le fichier " & $sFichierParsivel & " n'existe pas")
 Else
    _DebugOut("Le fichier " & $sFichierParsivel & " existe")
-EndIf
-
-If _FileCountLines ($sFichierParsivel) = 3 Then
-   $aLigne2 = _StringExplode(FileReadLine ($sFichierParsivel, 2), ";")
-   If $aLigne2[0] <> $sDateDebut Then
-      $sMsg = "La base '" & $sBaseASDO & "' ne contient pas de donnees pour la date demandee"
-      _DebugOut ($sMsg)
-      EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-      FileDelete ($sFichierParsivel)
+   If _FileCountLines ($sFichierParsivel) = 3 Then
+      $aLigne2 = _StringExplode(FileReadLine ($sFichierParsivel, 2), ";")
+      If $aLigne2[0] <> $sDateDebut Then
+        $sMsg = "La base '" & $sBaseASDO & "' ne contient pas de donnees pour la date demandee"
+        _DebugOut ($sMsg)
+        EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+        FileDelete ($sFichierParsivel)
+      EndIf
    EndIf
 EndIf
 
-; Si le script est appelé avec un argument (date), cela signifie une récupération manuelle, ponctuelle.
+; Si le script est appelé sans argument de date, cela signifie une récupération automatique.
+; Le fichier $sLastDateFile est mis à jour.
+; Dans le cas contraire la récupération est manuelle, ponctuelle.
 ; On ne met pas à jour le fichier $sLastDateFile
 If $CmdLine[0] = 0 Then
    ; La date de début est antérieure à aujourd'hui. On avance d'un jour
