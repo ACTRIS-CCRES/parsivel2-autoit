@@ -94,7 +94,7 @@
     Les fichiers contenant des données du jour sont enregistrées dans le dossier $sPathFichierTR.
     A chaque appel, la totalité des données du jour sont récupérées.
 
-Derniere modification : 12/11/2026
+Derniere modification : 07/12/2026
 
 #ce ----------------------------------------------------------------------------
 
@@ -104,10 +104,16 @@ Derniere modification : 12/11/2026
 #include <Date.au3>
 #include <GuiTab.au3>
 #include <WinAPISysWin.au3>
-#include <WinAPIGdi.au3>
 #include <File.au3>
 #include <String.au3>
-#include <WinAPIShPath.au3>
+#include <GuiComboBoxEx.au3>
+#include <WinAPIProc.au3>
+#include <WindowsConstants.au3>
+#include <GuiMenu.au3>
+#include <SendMessage.au3>
+#include <Memory.au3>
+#include <WinAPIProc.au3>
+#include <WinAPIError.au3>
 
 #include "log.au3"
 #include "envoi_mel.au3"
@@ -142,11 +148,115 @@ Global $sBaseASDO = "0SIRTA_LPN"
 Const $sLastDateFile = @ScriptDir & "\last_date.txt"
 
 Global $hCtrlDateDebut, $TDateTimePicker, $hCtrlDateFin, $hCtrlHeureDebut, $TDateTimePicker, $hCtrlHeureFin, _
-   $hCtrlModeLine, $hCtrlBase, $hCtrlTimeRange
+    $hCtrlModeLine, $hCtrlBase, $hCtrlTimeRange
+
+Global Const $CDM_GETFILEPATH = 0x0465
+
+; #FUNCTION# ====================================================================================================================
+; Name ..........: _CDM_GetFilePath
+; Description ...: Envoie le message CDM_GETFILEPATH aux anciens modèles de boites de dialogue (Common Dialog Box Library)
+;                  "Enregistrer sous" ou "ouvrir" pour récupérer le chemin vers le fichier choisi.
+; Syntax ........: _CDM_GetFilePath($hWnd)
+; Parameters ....: $hWnd                - handle de la boite de dialogue
+; Return values .: Chemin vers le fichier ou ""
+; Remarks .......: Ces anciens modèles de boites de dialogue ont été remplacés par de nouvelles à partir de Windows Vista mais
+;                  sont toujours utilisées par d'anciens logiciels. Les nouveaux modèles de boites ne répondent pas au message
+;                  CDM_GETFILEPATH.
+; Example .......: No
+; ===============================================================================================================================
+Func _CDM_GetFilePath($hWnd)
+    If Not IsHWnd($hWnd) Then Return SetError(1, 0, "")
+
+    Local $iPID = WinGetProcess($hWnd)
+    Local $iBufferChars = 260 ; MAX_PATH
+    Local $iBufferBytes = $iBufferChars * 2 ; Taille en octets (wchar = 2 octets)
+    Local $tBuffer = DllStructCreate("wchar[" & $iBufferChars & "]")
+
+    ; création d'une mémoire partagée pour échanger entre deux processus (script autoit et programme parent de la boite de dialogue)
+    Local $hProcess = _WinAPI_OpenProcess(BitOR($PROCESS_VM_OPERATION, $PROCESS_VM_READ, $PROCESS_VM_WRITE), False, $iPID)
+    If Not $hProcess Then Return SetError(2, 0, "")
+
+    Local $pRemoteMem = _MemVirtualAllocEx($hProcess, 0, $iBufferBytes, $MEM_COMMIT, $PAGE_READWRITE)
+    If Not $pRemoteMem Then
+        _WinAPI_CloseHandle($hProcess)
+        Return SetError(2, 0, "")
+    EndIf
+
+    Local $iRet = _SendMessage($hWnd, $CDM_GETFILEPATH, $iBufferChars, $pRemoteMem)
+    Local $sFilePath = ""
+
+    If $iRet > 0 Then
+        Local $iRead = 0
+        If _WinAPI_ReadProcessMemory($hProcess, $pRemoteMem, DllStructGetPtr($tBuffer), $iBufferBytes, $iRead) Then
+            $sFilePath = DllStructGetData($tBuffer, 1)
+        EndIf
+    EndIf
+
+    _MemVirtualFreeEx($hProcess, $pRemoteMem, 0, $MEM_RELEASE)
+    _WinAPI_CloseHandle($hProcess)
+
+    If $sFilePath = "" Then Return SetError(3, 0, "")
+    Return $sFilePath
+EndFunc
+
+;~ Global Const $CDM_FIRST = 0x0464
+;~ Global Const $CDM_SETCONTROLTEXT = ($CDM_FIRST + 0x0004) ; 0x0468
+
+;~ Global Const $cmb13 = 0x047C ; ComboBox Nom du fichier
+;~ Global Const $edt1  = 0x0480 ; Edit Nom du fichier
+
+;~ Local $hDlg = WinWait("[CLASS:#32770]", "", 5)
+;~ If Not $hDlg Then Exit MsgBox(16, "Erreur", "Boîte de dialogue introuvable.")
+
+;~ _SetDialogControlText_Doc($hDlg, $cmb13, "test_doc_officielle.txt")
+
+;~ ; ==============================================================================
+;~ ; Fonction 100% basée sur les fonctions documentées de l'aide AutoIt
+;~ ; ==============================================================================
+;~ Func _SetDialogControlText_Doc($hWnd, $iControlID, $sText)
+;~     ; 1. Récupérer le PID du processus propriétaire de la fenêtre
+;~     Local $iPID = WinGetProcess($hWnd)
+;~     If $iPID = -1 Then Return SetError(1, 0, False)
+
+;~     ; 2. Ouvrir le processus cible avec droits d'écriture mémoire
+;~     Local $iAccess = BitOR($PROCESS_VM_OPERATION, $PROCESS_VM_WRITE)
+;~     Local $hProcess = _WinAPI_OpenProcess($iAccess, False, $iPID)
+;~     If Not $hProcess Then
+;~         ConsoleWrite("Erreur _WinAPI_OpenProcess : " & _WinAPI_GetLastErrorMessage() & @CRLF)
+;~         Return SetError(2, 0, False)
+;~     EndIf
+
+;~     ; 3. Préparer le buffer local en Unicode (UTF-16LE)
+;~     Local $iBytes = (StringLen($sText) + 1) * 2
+;~     Local $tLocalBuffer = DllStructCreate("wchar[" & (StringLen($sText) + 1) & "]")
+;~     DllStructSetData($tLocalBuffer, 1, $sText)
+
+;~     ; 4. Allouer la mémoire dans le processus distant
+;~     Local $pRemoteBuffer = _MemVirtualAllocEx($hProcess, 0, $iBytes, $MEM_COMMIT, $PAGE_READWRITE)
+;~     If Not $pRemoteBuffer Then
+;~         ConsoleWrite("Erreur _MemVirtualAllocEx : " & _WinAPI_GetLastErrorMessage() & @CRLF)
+;~         _WinAPI_CloseHandle($hProcess)
+;~         Return SetError(3, 0, False)
+;~     EndIf
+
+;~     ; 5. Copier le texte dans la mémoire distante et envoyer le message
+;~     Local $iWritten = 0
+;~     If _WinAPI_WriteProcessMemory($hProcess, $pRemoteBuffer, DllStructGetPtr($tLocalBuffer), $iBytes, $iWritten) Then
+;~         _SendMessage($hWnd, $CDM_SETCONTROLTEXT, $iControlID, $pRemoteBuffer)
+;~     Else
+;~         ConsoleWrite("Erreur _WinAPI_WriteProcessMemory : " & _WinAPI_GetLastErrorMessage() & @CRLF)
+;~     EndIf
+
+;~     ; 6. Libérer la mémoire distante et fermer le handle du processus
+;~     _MemVirtualFreeEx($hProcess, $pRemoteBuffer, 0, $MEM_RELEASE)
+;~     _WinAPI_CloseHandle($hProcess)
+;~     Return True
+;~ EndFunc
+
 
 ; #FUNCTION# ====================================================================================================================
 ; Name ..........: WinStdDialogBoxWait
-; Description ...: Interrompt le script jusqu'à ce que la boite de dialogue apparaisse (voir WinWait() pour les paramètres)
+; Description ...: Interrompt le script jusqu'à ce qu'une boite de dialogue apparaisse ([CLASS:#32770]) . Mêmes paramètres que pour WinWait().
 ; Syntax ........: WinStdDialogBoxWait (Const $sTitle, Const $sText, Const $iDelai)
 ; Parameters ....: $sTitle              - [const] a string value.
 ;                  $sText               - [const] a string value.
@@ -156,10 +266,10 @@ Global $hCtrlDateDebut, $TDateTimePicker, $hCtrlDateFin, $hCtrlHeureDebut, $TDat
 ; Example .......: No
 ; ===============================================================================================================================
 Func WinStdDialogBoxWait (Const $sTitle, Const $sText, Const $iDelai)
-   Local $iPid = WinGetProcess($sTitle, $sText)
-   Local $Hwnd = 0
-   Local $hTimer = TimerInit ()
-   Do
+    Local $iPid = WinGetProcess($sTitle, $sText)
+    Local $Hwnd = 0
+    Local $hTimer = TimerInit ()
+    Do
       Local $aHwndStdDlg = WinList("[CLASS:#32770]")
       For $i=1 To $aHwndStdDlg[0][0]
          If WinGetProcess($aHwndStdDlg[$i][1]) = $iPid Then
@@ -168,8 +278,8 @@ Func WinStdDialogBoxWait (Const $sTitle, Const $sText, Const $iDelai)
          EndIf
       Next
       Sleep (250)
-   Until TimerDiff($hTimer) > $iDelai*1000
-   Return $Hwnd
+    Until TimerDiff($hTimer) > $iDelai*1000
+    Return $Hwnd
 EndFunc
 
 ; #FUNCTION# ====================================================================================================================
@@ -188,26 +298,26 @@ EndFunc
 ; Example .......: No
 ; ===============================================================================================================================
 Func ControlStateWait ($hWnd, $controlID, $sEtat, $iTimeout=0)
-   $hTimer = TimerInit()
-   while Not ControlCommand ($hWnd, "", $controlID, $sEtat, "")
+    $hTimer = TimerInit()
+    while Not ControlCommand ($hWnd, "", $controlID, $sEtat, "")
      If $iTimeout > 0 And TimerDiff($hTimer)/1000 > $iTimeout Then ; on se donne $iTimeout secondes pour lancer l'acquisition
-       Return False
+        Return False
      EndIf
      Sleep(250)
-   WEnd
-   Return True
+    WEnd
+    Return True
 EndFunc
 
 Func SetDate (Const $hWnd, Const $sCtrlId, Const $sDate)
-   ControlFocus ($hWnd, "", $sCtrlId)
-   ControlClick ($hWnd, "", $sCtrlId, "left", 1, 10, 10)
-   ControlSend ($hWnd, "", $sCtrlId, $sDate)
+    ControlFocus ($hWnd, "", $sCtrlId)
+    ControlClick ($hWnd, "", $sCtrlId, "left", 1, 10, 10)
+    ControlSend ($hWnd, "", $sCtrlId, $sDate)
 EndFunc
 
 Func SetTime (Const $hWnd, Const $sCtrlId, Const $sDate)
-   ControlFocus ($hWnd, "", $sCtrlId)
-   ControlClick ($hWnd, "", $sCtrlId, "left", 1, 10, 10)
-   ControlSend ($hWnd, "", $sCtrlId, $sDate)
+    ControlFocus ($hWnd, "", $sCtrlId)
+    ControlClick ($hWnd, "", $sCtrlId, "left", 1, 10, 10)
+    ControlSend ($hWnd, "", $sCtrlId, $sDate)
 EndFunc
 
 ; #FUNCTION# ====================================================================================================================
@@ -229,18 +339,18 @@ EndFunc
 ; Example .......: No
 ; ===============================================================================================================================
 Func ControlWaitEnable (Const $hWnd, Const $sText, Const $idControl, $iTimeout=0)
-   $iSommeSleep = 0
-   Const $iDelai = 250 ; millisecondes
-   $iTimeout = 1000*$iTimeout ; transformation des secondes en millisecondes
-   Do
+    $iSommeSleep = 0
+    Const $iDelai = 250 ; millisecondes
+    $iTimeout = 1000*$iTimeout ; transformation des secondes en millisecondes
+    Do
      Sleep ($iDelai)
      $iSommeSleep = $iSommeSleep + $iDelai
      If $iSommeSleep > $iTimeout Then
-       Return False
+        Return False
      EndIf
-   ; choix arbitraire du controle de la fenêtre $hWnd à interroger
-   Until ControlGetText ($hWnd, $sText, $idControl)
-   Return True
+    ; choix arbitraire du controle de la fenêtre $hWnd à interroger
+    Until ControlGetText ($hWnd, $sText, $idControl)
+    Return True
 EndFunc
 
 ; #FUNCTION# ====================================================================================================================
@@ -254,28 +364,28 @@ EndFunc
 ; Example .......: No
 ; ===============================================================================================================================
 Func InitASDO (Const $hWnd)
-   ;~ Récupère les adresses méls des destinataires des alertes
-   If FileExists ($sFichierAdresseMel) Then
-      $sAdressesMel = FileRead ($sFichierAdresseMel)
-   EndIf
+    ;~ Récupère les adresses méls des destinataires des alertes
+    If FileExists ($sFichierAdresseMel) Then
+        $sAdressesMel = FileRead ($sFichierAdresseMel)
+    EndIf
 
-   ;~ Active la sauvegarde dans la base de l'application ASDO
-   ControlCommand ($hWnd, "", "Store Data in Database", "Check", "")
+    ;~ Active la sauvegarde dans la base de l'application ASDO
+    ControlCommand ($hWnd, "", "Store Data in Database", "Check", "")
 
-   IdentifierControles ($hWnd)
-   ;~ ... choix d'une periode de donnees avec dates de debut et de fin
-   ControlCommand($hWnd, "", $hCtrlTimeRange, "SelectString", "Arbitrary")
-   _DebugOut ("Passage en mode online")
-   ControlCommand($hWnd, "", $hCtrlModeLine, "SelectString", "Online")
-   _DebugOut ("Lancement des acqusitions")
-   ;~ Relance de l'acquisition
-   ControlClick ($hWnd, "", "Start")
-   If Not ControlStateWait ($hWnd, "Stop", "IsEnabled", 5) Then
-      $sMsg = "Impossible de lancer l'acquisition"
-      _DebugOut ($sMsg)
-      EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-      Exit (1)
-   EndIf
+    IdentifierControles ($hWnd)
+    ;~ ... choix d'une periode de donnees avec dates de debut et de fin
+    ControlCommand($hWnd, "", $hCtrlTimeRange, "SelectString", "Arbitrary")
+    _DebugOut ("Passage en mode online")
+    ControlCommand($hWnd, "", $hCtrlModeLine, "SelectString", "Online")
+    _DebugOut ("Lancement des acqusitions")
+    ;~ Relance de l'acquisition
+    ControlClick ($hWnd, "", "Start")
+    If Not ControlStateWait ($hWnd, "Stop", "IsEnabled", 5) Then
+        $sMsg = "Impossible de lancer l'acquisition"
+        _DebugOut ($sMsg)
+        EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+        Exit (1)
+    EndIf
 EndFunc
 
 ; #FUNCTION# ====================================================================================================================
@@ -345,13 +455,13 @@ Func IdentifierControles (Const $hWnd)
         EndIf
         Next
     Next
-   If $iNbCtrlTrouves <> $iCtrlNb Then
-     $sMsg = $iNbCtrlTrouves & " trouves sur " & $iCtrlNb
-     _DebugOut ($sMsg)
-     EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-     Return False
-   EndIf
-   Return True
+    If $iNbCtrlTrouves <> $iCtrlNb Then
+        $sMsg = $iNbCtrlTrouves & " trouves sur " & $iCtrlNb
+        _DebugOut ($sMsg)
+        EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+        Return False
+    EndIf
+    Return True
 EndFunc
 
 Func FinDuScript ($hWnd)
@@ -373,15 +483,15 @@ If @Compiled Then
     $sFichLog = $sDirLog & $sFichLog
     _DebugSetup ("", False, 4, $sFichLog , True)
 Else
-   _DebugSetup ("", False, 2, "" , True)
+    _DebugSetup ("", False, 2, "" , True)
 EndIf
 
 _DebugOut ("Lancement du script " & @ScriptName)
 
 If _Singleton (@ScriptName, 1) = 0 Then
-   _DebugOut ("Le script " & @ScriptName & " fonctionne deja.")
-   EnvoyerUnMel ($sAdressesMel, "Le script " & @ScriptName & " fonctionne deja.")
-   Exit (1)
+    _DebugOut ("Le script " & @ScriptName & " fonctionne deja.")
+    EnvoyerUnMel ($sAdressesMel, "Le script " & @ScriptName & " fonctionne deja.")
+    Exit (1)
 EndIf
 
 ; ===============================================================================================================================
@@ -393,107 +503,106 @@ Local $sDateDebut
 Local $sDateFin
 Local $sAujourdhui = _NowCalcDate()
 If $CmdLine[0] > 0 Then
-   If $CmdLine[0] >= 2 Then
-     $sBaseASDO = $CmdLine[2]
-   EndIf
-   If $CmdLine[0] >= 1 Then
-     $sDateDebut = _DateAdd('D', 0, $CmdLine[1])
-     If @error Then
-       _DebugOut ("La date " & $CmdLine[1] & " a un format incorrect")
-       Exit (1)
-     EndIf
-   EndIf
+    If $CmdLine[0] >= 2 Then
+        $sBaseASDO = $CmdLine[2]
+    EndIf
+    If $CmdLine[0] >= 1 Then
+        $sDateDebut = _DateAdd('D', 0, $CmdLine[1])
+        If @error Then
+            _DebugOut ("La date " & $CmdLine[1] & " a un format incorrect")
+            Exit (1)
+        EndIf
+    EndIf
 ElseIf FileExists($sLastDateFile) Then
-   $sDateDebut = FileReadLine($sLastDateFile)
-   If Not _DateIsValid($sDateDebut) Or _DateDiff('D', $sDateDebut, $sAujourdhui) < 0 Then
-      _DebugOut("La date mémorisée est erronée ("&$sDateDebut&"). Date ramenée à la date d'aujourd'hui")
-      $sDateDebut = $sAujourdhui
-   EndIf
+    $sDateDebut = FileReadLine($sLastDateFile)
+    If Not _DateIsValid($sDateDebut) Or _DateDiff('D', $sDateDebut, $sAujourdhui) < 0 Then
+        _DebugOut("La date mémorisée est erronée ("&$sDateDebut&"). Date ramenée à la date d'aujourd'hui")
+        $sDateDebut = $sAujourdhui
+    EndIf
 EndIf
 
 If Not $sDateDebut Then $sDateDebut = $sAujourdhui
 $sDateFin = _DateAdd('D', 1, $sDateDebut)
 
 If Not FileExists ($sASDOPath) Then
-   _DebugOut ("L'executable '" & $sASDOPath & "' n'existe pas")
-   Exit (1)
+    _DebugOut ("L'executable '" & $sASDOPath & "' n'existe pas")
+    Exit (1)
 EndIf
 $sVersion = FileGetVersion ($sASDOPath)
 If $sVersion <> $sASDOversion Then
-   _DebugOut ("Ce script est prevu pour la version d'ASDO " & $sASDOversion)
-   Exit (1)
+    _DebugOut ("Ce script est prevu pour la version d'ASDO " & $sASDOversion)
+    Exit (1)
 EndIf
 
 ;~ Le programme est-il deja lance ?
 $hWnd = WinGetHandle ($sNomFenetreParsivel)
 If Not WinExists ($hWnd) Then
-   _DebugOut ("Lancement du programme d'acquisition " & $sASDOExec)
-   $iPid = Run ($sASDOPath)
-   If $iPid = 0 Then
-      $sMsg = "Impossible de lancer " & $sASDOPath
-      _DebugOut ($sMsg)
-      EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-      Exit (1)
-   EndIf
-   $hWnd = WinWait ($sNomFenetreParsivel)
-   InitASDO ($hWnd)
+    _DebugOut ("Lancement du programme d'acquisition " & $sASDOExec)
+    $iPid = Run ($sASDOPath)
+    If $iPid = 0 Then
+        $sMsg = "Impossible de lancer " & $sASDOPath
+        _DebugOut ($sMsg)
+        EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+        Exit (1)
+    EndIf
+    $hWnd = WinWait ($sNomFenetreParsivel)
+    InitASDO ($hWnd)
 Else
-   $iPid = WinGetProcess($hWnd)
+    $iPid = WinGetProcess($hWnd)
 EndIf
 
 $hWnd = WinGetHandle ($sNomFenetreParsivel)
 If ControlCommand ($hWnd, "", "Start", "IsEnabled", "") Then
-   $sMsg = "L'application ASDO est lancee mais pas l'acquisition."
-   _DebugOut ($sMsg)
-   EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-   Exit (1)
+    $sMsg = "L'application ASDO est lancee mais pas l'acquisition."
+    _DebugOut ($sMsg)
+    EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+    Exit (1)
 EndIf
 
 ; la fenêtre du programme doit être visible pour que tout fonctionne correctement
-; L'application peut ne plus être rendu visible par autoit,
-; dans ce cas la redémarrer
+; Si l'application ne peut être rendu visible par autoit, on redémarre
 WinSetState($hWnd, "", @SW_MINIMIZE)
 WinSetState($hWnd, "", @SW_RESTORE)
 If Not BitAND(WinGetState($hWnd), $WIN_STATE_VISIBLE) Then
-   _DebugOut ("Echec de l'activation de la fenêtre ASDO. Arret du programme ASDO et relance du script " & @ScriptFullPath)
-   ProcessClose ($sASDOExec)
-   If Not ProcessWaitClose ($sASDOExec, 5) Then
-      _DebugOut ("Impossible d'arrêter le processus " & $sASDOExec)
-      Exit(1)
-   EndIf
-   If _WinAPI_PathIsExe (@ScriptFullPath) Then
-      Run(@ScriptFullPath)
-   Else ; pour debogage
-      Run(@AutoItExe & " /AutoIt3ExecuteScript " & @ScriptFullPath)
-   EndIf
-   Exit(0)
+    _DebugOut ("Echec de l'activation de la fenêtre ASDO. Arret du programme ASDO et relance du script " & @ScriptFullPath)
+    ProcessClose ($sASDOExec)
+    If Not ProcessWaitClose ($sASDOExec, 5) Then
+        _DebugOut ("Impossible d'arrêter le processus " & $sASDOExec)
+        Exit(1)
+    EndIf
+    If _WinAPI_PathIsExe (@ScriptFullPath) Then
+        Run(@ScriptFullPath)
+    Else ; pour debogage
+        Run(@AutoItExe & " /AutoIt3ExecuteScript " & @ScriptFullPath)
+    EndIf
+    Exit(0)
 EndIf
 
 If Not FileExists ($sPathFichier) Then
-   $sMsg = "Impossible de trouver le dossier de sauvegarde : " & $sPathFichier
-   _DebugOut ($sMsg)
-   If Not DirCreate ($sPathFichier) Then
-     $sMsg = "Impossible de creer le dossier : " & $sPathFichier
-     _DebugOut ($sMsg)
-     EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-     Exit (1)
-   EndIf
+    $sMsg = "Impossible de trouver le dossier de sauvegarde : " & $sPathFichier
+    _DebugOut ($sMsg)
+    If Not DirCreate ($sPathFichier) Then
+        $sMsg = "Impossible de creer le dossier : " & $sPathFichier
+        _DebugOut ($sMsg)
+        EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+        Exit (1)
+    EndIf
 EndIf
 If Not FileExists ($sPathFichierTR) Then
-   $sMsg = "Impossible de trouver le dossier de sauvegarde : " & $sPathFichierTR
-   _DebugOut ($sMsg)
-   If Not DirCreate ($sPathFichierTR) Then
-     $sMsg = "Impossible de creer le dossier : " & $sPathFichierTR
-     _DebugOut ($sMsg)
-     EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-     Exit (1)
-   EndIf
+    $sMsg = "Impossible de trouver le dossier de sauvegarde : " & $sPathFichierTR
+    _DebugOut ($sMsg)
+    If Not DirCreate ($sPathFichierTR) Then
+        $sMsg = "Impossible de creer le dossier : " & $sPathFichierTR
+        _DebugOut ($sMsg)
+        EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+        Exit (1)
+    EndIf
 EndIf
 
 _DebugOut ("Lancement de la recuperation des donnees")
 
 If Not IdentifierControles ($hWnd) Then
-   Exit (1)
+    Exit (1)
 EndIf
 
 _DebugOut ("Choix de la base " & $sBaseASDO)
@@ -509,9 +618,9 @@ ControlCommand($hWnd, "", $hCtrlBase, "SelectString", $sBaseASDO)
 $sBaseSelec = ControlCommand($hWnd, "", $hCtrlBase, "GetCurrentSelection", $sBaseASDO)
 
 If $sBaseSelec <> $sBaseASDO Then
-   _DebugOut ("La base " & $sBaseASDO & " n'a pas pu etre selectionnee")
-   FinDuScript ($hWnd)
-   Exit (1)
+    _DebugOut ("La base " & $sBaseASDO & " n'a pas pu etre selectionnee")
+    FinDuScript ($hWnd)
+    Exit (1)
 EndIf
 
 ; ... et choix d'une periode de donnees avec dates de debut et de fin
@@ -541,7 +650,7 @@ _DebugOut ("Fin " & $sDateEnd & " " & $sTimeEnd)
 ;
 ; methode 1 : echec de la simulation meme avec la fonction _GUICtrlDTP_SetSystemTime().
 ; La date apparait bien correctement mais n'est pas prise en compte
-; methode 2 : semble fonctioner, en envoyant la sequence de caracteres correspondant a la date apres
+; methode 2 : semble fonctionner, en envoyant la sequence de caracteres correspondant a la date apres
 ; avoir pris la precaution d'attribuer le focus au control et avoir clique dedans pour
 ; selectionner le premier champs (celui du jour)
 
@@ -553,87 +662,125 @@ _DebugOut ("Fin " & $sDateEnd & " " & $sTimeEnd)
 
 SetDate ($hWnd, $hCtrlDateDebut, $sDateStart)
 SetDate ($hWnd, $hCtrlDateDebut, $sDateStart)
-; SetDate ($hWnd, "", "[CLASS:TDateTimePicker; INSTANCE:9]", $sDateStart)
 SetTime ($hWnd, $hCtrlHeureDebut, $sTimeStart)
 
 SetDate ($hWnd, $hCtrlDateFin, $sDateEnd)
 SetDate ($hWnd, $hCtrlDateFin, $sDateEnd)
-; SetDate ($hWnd, "", "[CLASS:TDateTimePicker; INSTANCE:7]", $sDateEnd)
 SetTime ($hWnd, $hCtrlHeureFin, $sTimeEnd)
 
 ControlClick ($hWnd, "", "OK")
 ; ComboBox qui apparaît en mode offline et qui contient la liste des bases
 If Not ControlWaitEnable ($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]", 10) Then
-   $sMsg = "L'acces à la base du logiciel ASDO ne semble pas pouvoir se faire normalement"
-   _DebugOut ($sMsg)
-   EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-   Exit(1)
+    $sMsg = "L'acces à la base du logiciel ASDO ne semble pas pouvoir se faire normalement"
+    _DebugOut ($sMsg)
+    EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+    Exit(1)
 EndIf
 $hWndError = WinWait ("[TITLE:Error;CLASS:TTntMessageForm.UnicodeClass]", "", 2)
 If $hWndError And BitAND(WinGetState ($hWndError), $WIN_STATE_VISIBLE) Then
-   ControlClick ($hWndError, "", "OK")
-   WinWaitClose ($hWndError)
-   $sDateStart = ControlGetText($hWnd, "", $hCtrlDateDebut)
-   $sTimeStart = ControlGetText($hWnd, "", $hCtrlHeureDebut)
-   $sDateEnd = ControlGetText($hWnd, "", $hCtrlDateFin)
-   $sTimeEnd = ControlGetText($hWnd, "", $hCtrlHeureFin)
-   $sMsg = "Les dates de debut (" & $sDateStart & " " & $sTimeStart & ") et de fin (" & $sDateEnd & " " & $sTimeEnd & ") ne semblent pas correctes"
-   _DebugOut ($sMsg)
-   EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-   Exit(1)
+    ControlClick ($hWndError, "", "OK")
+    WinWaitClose ($hWndError)
+    $sDateStart = ControlGetText($hWnd, "", $hCtrlDateDebut)
+    $sTimeStart = ControlGetText($hWnd, "", $hCtrlHeureDebut)
+    $sDateEnd = ControlGetText($hWnd, "", $hCtrlDateFin)
+    $sTimeEnd = ControlGetText($hWnd, "", $hCtrlHeureFin)
+    $sMsg = "Les dates de debut (" & $sDateStart & " " & $sTimeStart & ") et de fin (" & $sDateEnd & " " & $sTimeEnd & ") ne semblent pas correctes"
+    _DebugOut ($sMsg)
+    EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+    Exit(1)
 EndIf
 
-; menu Database/Export Visible Range
-ControlSend ($hWnd, "", "", "!dx")
-;~ $hSaveWin = WinWait ("Enregistrer sous", "", 10)
+;~ ControlSend ($hWnd, "", "", "!dx")
+; menus : Database -> Export Visible Range
+$hMenu = _GUICtrlMenu_GetMenu ($hWnd)
+$hSubMenu = _GUICtrlMenu_GetItemSubMenu ($hMenu, _GUICtrlMenu_FindItem ($hMenu, "Database", True))
+$iIndex = _GUICtrlMenu_FindItem ($hSubMenu, "export", True)
+$iMenuID = _GUICtrlMenu_GetItemID ($hSubMenu, $iIndex)
+_WinAPI_PostMessage ($hWnd, $WM_COMMAND, $iMenuID, 0)
+
 $hSaveWin = WinStdDialogBoxWait ($sNomFenetreParsivel, "", 10)
 if Not $hSaveWin Then
-   Local $sMsg = "La fenêtre d'enregistrement n'est pas apparue"
-   EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-   _DebugOut($sMsg)
-   FinDuScript ($hWnd)
-   Exit(1)
+    Local $sMsg = "La fenêtre d'enregistrement n'est pas apparue"
+    EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+    _DebugOut($sMsg)
+    FinDuScript ($hWnd)
+    Exit(1)
 EndIf
 
 $sPrefixeFichier = $mPrefixeFichier[$sBaseASDO]
 
 ;~ Sauvegarde des donnees
 If $sDateDebut = $sAujourdhui Then
-   _DebugOut("Temps réel")
-   Local $sChemin=$sPathFichierTR
+    _DebugOut("Temps réel")
+    Local $sChemin=$sPathFichierTR
 Else
-   _DebugOut("Fichier journalier")
-   Local $sChemin=$sPathFichier
+    _DebugOut("Fichier journalier")
+    Local $sChemin=$sPathFichier
 EndIf
+
+Const $iComboExID = 1148 ; ID standard Win32 (cmb13 = 0x047C)
 $sFichierParsivel = $sChemin & "\" & $sPrefixeFichier & "_" & StringRegExpReplace (StringReplace  ($sDateDebut, "/", "") & "_000000", "/", "") & ".txt"
 If FileExists($sFichierParsivel) Then FileDelete($sFichierParsivel)
 _DebugOut ("Enregistrement des donnees dans le fichier " & $sFichierParsivel)
+;~ If Not ControlStateWait ($hSaveWin, "[CLASS:ComboBoxEx32; ID:"&$iComboExID&"]", "IsEnabled", 10) Then
+;~ If Not ControlStateWait ($hSaveWin, "[CLASS:ComboBoxEx32; ID:"&$iComboExID&"]", "IsVisible", 10) Then
+;~ 	_DebugOut("Le champ de saisie du nom de fichier n'a pas ete trouve dans le délai de 10 secondes" )
+;~ 	FinDuScript($hWnd)
+;~ 	Exit(0)
+;~ EndIf
 
-If Not ControlSetText($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]", $sFichierParsivel) Then
-   _DebugOut("Le champ de saisie du nom de fichier n'a pas ete trouve")
-   FinDuScript($hWnd)
-   Exit(0)
+$hComboEx = ControlGetHandle($hSaveWin, "", "[CLASS:ComboBoxEx32; ID:"&$iComboExID&"]")
+If Not $hComboEx Then
+    _DebugOut("Le champ de saisie du nom de fichier n'a pas ete trouve" )
+    WinClose($hSaveWin)
+    FinDuScript($hWnd)
+    Exit(0)
 EndIf
-Local $sChemin = ControlGetText($hSaveWin, "", "[CLASS:Edit; INSTANCE:1]")
-If Not ($sChemin == $sFichierParsivel) Then
-   _DebugOut("Le chemin de sauvegarde '" & $sChemin & "' n'est pas valide")
-   WinClose($hSaveWin)
-Else
-   _DebugOut("Chemin de sauvegarde : " & $sChemin)
-;~ 	ControlClick($hSaveWin, "", "&Enregistrer")
-   ; bouton "Enregistrer"
-   ControlClick($hSaveWin, "", "[CLASS:Button; INSTANCE:2]")
 
-   ; attente de la fin de l'enregistrement
-   If Not ControlWaitEnable($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]", 3) Then
-      _DebugOut("Echec de l'enregistrement")
-      WinClose ($hSaveWin)
-   EndIf
+; Il faut attendre que le champ de saisie du nom de fichier ait été initialisé par l'historique (MRU : Most Recently Used)
+; des noms précédement saisis. Si on injecte un nouveau nom trop tôt, il sera écrasé par cette initialisation.
+; Trouver un autre moyen, plus solide que la pause
+Sleep (5000)
+
+;~ _GUICtrlComboBoxEx_SetEditText
+
+ControlSetText ($hSaveWin, "", "[CLASS:ComboBoxEx32; ID:"&$iComboExID&"]", $sFichierParsivel, 1)
+
+; Laisse du temps à la prise en compte du nouveau nom de fichier
+; Trouver un autre mécanisme que la pause voire supprimer la pause si elle s'avère inutile
+Sleep (5000)
+; 2. Notification directe du dialogue principal (#32770)
+;~ _SendMessage($hSaveWin, $WM_COMMAND, _WinAPI_MakeLong($iComboExID, $CBN_EDITCHANGE), $hComboEx)
+;~ _SendMessage($hSaveWin, $WM_COMMAND, _WinAPI_MakeLong($iComboExID, $CBN_KILLFOCUS), $hComboEx)
+
+Local $sChemin = _CDM_GetFilePath($hSaveWin)
+
+If Not ($sChemin == $sFichierParsivel) Then
+    _DebugOut("Le chemin de sauvegarde '" & $sChemin & "' n'est pas valide")
+    If FileExists ($sChemin) Then
+        _DebugOut("Effacement du fichier : " & $sChemin)
+        FileDelete ($sChemin)
+    EndIf
+    WinClose($hSaveWin)
+    FinDuScript ($hWnd)
+    Exit (0)
+Else
+    _DebugOut("Chemin de sauvegarde : " & $sChemin)
+    ; bouton "Enregistrer"
+    _DebugOut ("Texte du bouton cliqué : "&ControlGetText($hSaveWin, "", "Button2"))
+    If ControlClick($hSaveWin, "", "Button2") = 0 Then
+      _DebugOut ("Echec du clic sur le bouton 'Enregistrer'")
+    EndIf
+
+    ; attente de la fin de l'enregistrement
+    If Not ControlWaitEnable($hWnd, "", "[CLASS:TTntComboBox.UnicodeClass; INSTANCE:3]", 3) Then
+        _DebugOut("Echec de l'enregistrement")
+        WinClose ($hSaveWin)
+    EndIf
 EndIf
 
 WinWaitClose ($hSaveWin)
 
-_DebugOut ("Fin de l'enregistrement")
 ; Par précaution. Attendre que le fichier soit complètement enregistré avant de compter ses lignes
 Sleep (1000)
 
@@ -641,18 +788,19 @@ Sleep (1000)
 ; tous les contrôles mis en place
 _DebugOut("Verification de l'enregistrement du fichier " & $sFichierParsivel)
 If Not FileExists($sFichierParsivel) Then
-   _DebugOut("Le fichier " & $sFichierParsivel & " n'existe pas")
+    _DebugOut("Le fichier " & $sFichierParsivel & " n'existe pas")
 Else
-   _DebugOut("Le fichier " & $sFichierParsivel & " existe")
-   If _FileCountLines ($sFichierParsivel) = 3 Then
-      $aLigne2 = _StringExplode(FileReadLine ($sFichierParsivel, 2), ";")
-      If $aLigne2[0] <> $sDateDebut Then
-        $sMsg = "La base '" & $sBaseASDO & "' ne contient pas de donnees pour la date demandee"
-        _DebugOut ($sMsg)
-        EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
-        FileDelete ($sFichierParsivel)
-      EndIf
-   EndIf
+    _DebugOut ("Fin de l'enregistrement")
+    _DebugOut("Le fichier " & $sFichierParsivel & " existe")
+    If _FileCountLines ($sFichierParsivel) = 3 Then
+        $aLigne2 = _StringExplode(FileReadLine ($sFichierParsivel, 2), ";")
+        If $aLigne2[0] <> $sDateDebut Then
+            $sMsg = "La base '" & $sBaseASDO & "' ne contient pas de donnees pour la date demandee"
+            _DebugOut ($sMsg)
+            EnvoyerUnMel ($sAdressesMel, $sMsg, "Alerte parsivel")
+            FileDelete ($sFichierParsivel)
+        EndIf
+    EndIf
 EndIf
 
 ; Si le script est appelé sans argument de date, cela signifie une récupération automatique.
@@ -660,13 +808,13 @@ EndIf
 ; Dans le cas contraire la récupération est manuelle, ponctuelle.
 ; On ne met pas à jour le fichier $sLastDateFile
 If $CmdLine[0] = 0 Then
-   ; La date de début est antérieure à aujourd'hui. On avance d'un jour
-   If _DateDiff ('D', $sDateDebut, $sAujourdhui) > 0 Then
-      $sDateDebut = _DateAdd('D', 1, $sDateDebut)
-   EndIf
-   _DebugOut("Mémorisation de la prochaine date à lire : " & $sDateDebut)
-   If FileExists($sLastDateFile) Then FileDelete($sLastDateFile)
-   FileWriteLine($sLastDateFile, $sDateDebut)
+    ; La date de début est antérieure à aujourd'hui. On avance d'un jour
+    If _DateDiff ('D', $sDateDebut, $sAujourdhui) > 0 Then
+        $sDateDebut = _DateAdd('D', 1, $sDateDebut)
+    EndIf
+    _DebugOut("Mémorisation de la prochaine date à lire : " & $sDateDebut)
+    If FileExists($sLastDateFile) Then FileDelete($sLastDateFile)
+    FileWriteLine($sLastDateFile, $sDateDebut)
 EndIf
 
 FinDuScript ($hWnd)
