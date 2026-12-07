@@ -25,7 +25,7 @@
 
 ## Function of the Script
 
-This script automatically retrieves data from the Parsivel device using the ASDO software.  
+This script automatically retrieves data from the Parsivel device using the ASDO software. If the ASDO software is not running, the script launches ASDO.  
 It was written for an older version of ASDO that did not provide automatic data export. Newer versions support data export (possibly in a different format).  
 
 The script generates **daily** and **real-time** files.

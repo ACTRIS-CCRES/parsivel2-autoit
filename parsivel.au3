@@ -29,7 +29,7 @@
 
  Fonction du script :
     Ce script récupère automatiquement des données du parsivel à l'aide du
-    logiciel ASDO.
+    logiciel ASDO. Si le logiciel ASDO ne s'exécute pas, le script lance ASDO.
     Il a été écrit pour piloter une vieille version d'ASDO qui ne proposait pas
     l'export automatique des données. Les versions récentes permettent cet
     export (peut-être dans un format différent).
