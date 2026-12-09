@@ -25,7 +25,7 @@
 
 ## Function of the Script
 
-This script automatically retrieves data from the Parsivel device using the ASDO software. If the ASDO software is not running, the script launches ASDO.  
+This script automatically retrieves data from the Parsivel device using the ASDO software.  
 It was written for an older version of ASDO that did not provide automatic data export. Newer versions support data export (possibly in a different format).  
 
 The script generates **daily** and **real-time** files.
@@ -37,6 +37,11 @@ The script generates **daily** and **real-time** files.
 - `parsivel.au3` → main code  
 - `log.au3` → log management (`_DebugOut()`)  
 - `envoi_mel.au3` → email sending (alerts)  
+- `last_date.txt` → Used only when the script is called without arguments.
+                     Contains the last read date and is updated after each data 
+                     retrieval (date of the latest data), unless the read date is the current day.  
+- `adresses_mel.txt` → email addresses of the alert recipients separated by the ';' character.  
+
 
 ---
 
@@ -50,11 +55,6 @@ parsivel.(exe|au3) [date_day [base_name]]
   If not provided, the script uses the date in `last_date.txt`, or the current date if the file is missing.  
 - `base_name`: name of the ASDO database to query (**requires `date_day`**).  
   If not provided, the default base defined in `$sBaseASDO` is used.  
-
-**File `last_date.txt`**  
-- Used only when the script is called without arguments.  
-- Contains the date read of the last data read.  
-- Updated after each data retrieval (last data date), unless the date read is the current day.  
 
 ---
 
